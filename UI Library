@@ -1,34 +1,39 @@
 --!nocheck
 --!nolint
 --[[
-    ███╗   ██╗ ██████╗ ██╗  ██╗    ██╗   ██╗██╗
-    ████╗  ██║██╔═══██╗╚██╗██╔╝    ██║   ██║██║
-    ██╔██╗ ██║██║   ██║ ╚███╔╝     ██║   ██║██║
-    ██║╚██╗██║██║   ██║ ██╔██╗     ██║   ██║██║
-    ██║ ╚████║╚██████╔╝██╔╝ ██╗    ╚██████╔╝██║
-    ╚═╝  ╚═══╝ ╚═════╝ ╚═╝  ╚═╝     ╚═════╝ ╚═╝
+    ██████╗  ██████╗  ██████╗ █████╗
+    ██╔══██╗██╔═══██╗██╔════╝██╔══██╗
+    ██║  ██║██║   ██║██║     ███████║
+    ██║  ██║██║   ██║██║     ██╔══██║
+    ██████╔╝╚██████╔╝╚██████╗██║  ██║
+    ╚═════╝  ╚═════╝  ╚═════╝╚═╝  ╚═╝
 
-    NOX UI  ·  v2.0.0  ·  Luau / Roblox
+    Doca V2  ·  v2.0.0  ·  Luau / Roblox
     ---------------------------------------------------------------------
-    Окно с плавающей кнопкой-аватаром NOX: открытие и закрытие окна идёт
+    Окно с плавающей кнопкой-аватаром DOCA: открытие и закрытие идёт
     с анимацией «из кнопки» и «обратно в кнопку». Кнопку можно таскать
     по экрану — она прилипает к краю.
 
-    Компоненты : Toggle · Checkbox · Slider · RangeSlider · Dropdown (одиночный,
-                 мульти, поиск) · Input · TextArea · Keybind (Toggle/Hold/Always) ·
-                 ColorPicker (HSV, альфа, радуга, HEX) · Button · ButtonRow ·
-                 Progress · Label · Paragraph · Alert · Divider
-    Окно       : вкладки с иконками и бейджами, секции (сворачиваемые), 2 колонки,
-                 поиск по компонентам, карточка профиля, ресайз, перетаскивание,
-                 автомасштаб под экран/телефон, блюр фона
-    Система    : 7 тем с живой перекраской, уведомления с прогрессом, диалоги,
-                 тултипы, ватермарк, список биндов, менеджер конфигов (файлы и
-                 буфер обмена), встроенная вкладка настроек, Unload
+    Переводчик  : все языки мира (190+) с поиском, встроенные переводы для
+                  15 языков, онлайн-перевод любых подписей для остальных,
+                  выбор языка при первом запуске, автоопределение языка Roblox.
+    Закрытие    : кнопка «Закрыть» с красивым окном Yes / No — по «Да» все
+                  включённые функции выключаются, меню выгружается.
+    Компоненты  : Toggle · Checkbox · Slider · RangeSlider · Dropdown (одиночный,
+                  мульти, поиск) · Input · TextArea · Keybind (Toggle/Hold/Always) ·
+                  ColorPicker (HSV, альфа, радуга, HEX) · Button · ButtonRow ·
+                  Progress · Label · Paragraph · Alert · Divider
+    Окно        : вкладки с иконками и бейджами, секции (сворачиваемые), 2 колонки,
+                  поиск по компонентам, карточка профиля, ресайз, перетаскивание,
+                  автомасштаб под экран/телефон, блюр фона
+    Система     : 7 тем с живой перекраской, уведомления с прогрессом, диалоги,
+                  тултипы, ватермарк, список биндов, менеджер конфигов, вкладка
+                  настроек, Unload
 
     Быстрый старт:
-        local NOX = loadstring(game:HttpGet(".../nox-ui.lua"))()
-        local window = NOX:CreateWindow({ Name = "NOX Hub" })
-        local tab = window:AddTab({ Name = "Main", Icon = "★" })
+        local Doca = loadstring(game:HttpGet(".../doca-ui.lua"))()
+        local window = Doca:CreateWindow({ Name = "Doca V2" })
+        local tab = window:AddTab({ Name = "Main", Icon = "Star" })
         local section = tab:Section({ Name = "General" })
         section:Toggle({ Name = "Auto Farm", Flag = "AutoFarm", Callback = print })
         window:AddSettingsTab()
@@ -120,7 +125,7 @@ end)
 --  ГЛАВНЫЙ ТАБЛИЧНЫЙ ОБЪЕКТ
 --------------------------------------------------------------------------------
 
-local Nox = {
+local Doca = {
 	Version = "2.0.0",
 	Flags = {},
 	Options = {},
@@ -137,6 +142,7 @@ local Nox = {
 }
 
 local Util = {}
+local Lang = {} -- переводчик (наполняется в модуле 03_lang)
 
 --------------------------------------------------------------------------------
 --  SIGNAL / MAID
@@ -183,7 +189,7 @@ function Signal:Fire(...)
 		if connection.Connected then
 			local ok, err = pcall(connection._callback, ...)
 			if not ok then
-				warn("[NOX] ошибка в обработчике: " .. tostring(err))
+				warn("[Doca] handler error: " .. tostring(err))
 			end
 		end
 	end
@@ -240,23 +246,34 @@ end
 
 Util.Signal = Signal
 Util.Maid = Maid
-Nox.Maid = Maid.new()
+Doca.Maid = Maid.new()
 
 --------------------------------------------------------------------------------
 --  УТИЛИТЫ: инстансы, стили
 --------------------------------------------------------------------------------
 
+--- Создаёт инстанс. Особые поля: Parent (ставится последним),
+--- L = "ключ" — привязать перевод к свойству (по умолчанию Text; LProperty / LTransform меняют это).
 function Util.New(className, props)
 	local instance = Instance.new(className)
-	local parent = nil
+	local parent, bindKey, bindProperty, bindTransform = nil, nil, "Text", nil
 	if props then
 		for key, value in pairs(props) do
 			if key == "Parent" then
 				parent = value
+			elseif key == "L" then
+				bindKey = value
+			elseif key == "LProperty" then
+				bindProperty = value
+			elseif key == "LTransform" then
+				bindTransform = value
 			else
 				instance[key] = value
 			end
 		end
+	end
+	if bindKey ~= nil then
+		Lang.Bind(instance, bindProperty, bindKey, bindTransform)
 	end
 	if parent then
 		instance.Parent = parent
@@ -423,11 +440,42 @@ function Util.Trim(text)
 	return (tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
+local lowerAscii = string.lower
+
+--- Нижний регистр с поддержкой кириллицы, латиницы с диакритикой и греческого.
+function Util.Lower(text)
+	text = tostring(text or "")
+	if not text:find("[\128-\255]") then
+		return lowerAscii(text)
+	end
+	local ok, result = pcall(function()
+		local out = {}
+		for _, code in utf8.codes(text) do
+			if code >= 65 and code <= 90 then
+				code = code + 32
+			elseif code >= 0x410 and code <= 0x42F then
+				code = code + 32
+			elseif code >= 0x400 and code <= 0x40F then
+				code = code + 80
+			elseif code >= 0xC0 and code <= 0xDE and code ~= 0xD7 then
+				code = code + 32
+			elseif code >= 0x391 and code <= 0x3A9 then
+				code = code + 32
+			elseif code >= 0x100 and code <= 0x17F and code % 2 == 0 then
+				code = code + 1
+			end
+			table.insert(out, utf8.char(code))
+		end
+		return table.concat(out)
+	end)
+	return ok and result or lowerAscii(text)
+end
+
 function Util.Contains(haystack, needle)
 	if needle == nil or needle == "" then
 		return true
 	end
-	return string.find(string.lower(tostring(haystack)), string.lower(tostring(needle)), 1, true) ~= nil
+	return string.find(Util.Lower(tostring(haystack)), Util.Lower(tostring(needle)), 1, true) ~= nil
 end
 
 function Util.Find(list, value)
@@ -458,7 +506,7 @@ function Util.SafeCall(callback, ...)
 	task.spawn(function()
 		local ok, err = pcall(callback, table.unpack(args, 1, args.n))
 		if not ok then
-			warn("[NOX] ошибка в callback: " .. tostring(err))
+			warn("[Doca] callback error: " .. tostring(err))
 		end
 	end)
 end
@@ -624,9 +672,9 @@ end
 function InstantTween:Play() end
 function InstantTween:Cancel() end
 
---- Твин с учётом глобальной скорости анимаций Nox.Animation.Speed (0 = без анимаций).
+--- Твин с учётом глобальной скорости анимаций Doca.Animation.Speed (0 = без анимаций).
 function Util.Tween(instance, props, duration, style, direction, delay)
-	local speed = Nox.Animation.Speed
+	local speed = Doca.Animation.Speed
 	if speed == nil or speed <= 0 or (duration ~= nil and duration <= 0) then
 		for key, value in pairs(props) do
 			pcall(function()
@@ -664,15 +712,15 @@ end
 
 --- Волна от клика внутри clip-элемента (host должен иметь ClipsDescendants).
 function Util.Ripple(host, x, y, color)
-	if Nox.Animation.Speed <= 0 then
+	if Doca.Animation.Speed <= 0 then
 		return
 	end
-	local size = math.max(host.AbsoluteSize.X, host.AbsoluteSize.Y) / math.max(Nox.Scale, 0.01)
-	local relativeX = host.AbsoluteSize.X / 2 / math.max(Nox.Scale, 0.01)
-	local relativeY = host.AbsoluteSize.Y / 2 / math.max(Nox.Scale, 0.01)
+	local size = math.max(host.AbsoluteSize.X, host.AbsoluteSize.Y) / math.max(Doca.Scale, 0.01)
+	local relativeX = host.AbsoluteSize.X / 2 / math.max(Doca.Scale, 0.01)
+	local relativeY = host.AbsoluteSize.Y / 2 / math.max(Doca.Scale, 0.01)
 	if x and y then
-		relativeX = (x - host.AbsolutePosition.X) / math.max(Nox.Scale, 0.01)
-		relativeY = (y - host.AbsolutePosition.Y) / math.max(Nox.Scale, 0.01)
+		relativeX = (x - host.AbsolutePosition.X) / math.max(Doca.Scale, 0.01)
+		relativeY = (y - host.AbsolutePosition.Y) / math.max(Doca.Scale, 0.01)
 	end
 	local circle = Util.New("Frame", {
 		Name = "Ripple",
@@ -715,11 +763,11 @@ end
 --------------------------------------------------------------------------------
 
 local Theme = {
-	Name = "Nox",
-	BasePreset = "Nox",
+	Name = "Doca",
+	BasePreset = "Doca",
 	Colors = {},
 	Presets = {},
-	Order = { "Nox", "Aqua", "Crimson", "Emerald", "Sunset", "Sakura", "Mono" },
+	Order = { "Doca", "Aqua", "Crimson", "Emerald", "Sunset", "Sakura", "Mono" },
 	Changed = Signal.new(),
 	_bound = setmetatable({}, { __mode = "k" }),
 	_listeners = {},
@@ -755,7 +803,7 @@ local function makePreset(accent, accent2, base)
 	}
 end
 
-Theme.Presets.Nox = makePreset(rgb(139, 92, 246), rgb(34, 211, 238), { 11, 10, 20 })
+Theme.Presets.Doca = makePreset(rgb(139, 92, 246), rgb(34, 211, 238), { 11, 10, 20 })
 Theme.Presets.Aqua = makePreset(rgb(34, 211, 238), rgb(59, 130, 246), { 8, 13, 22 })
 Theme.Presets.Crimson = makePreset(rgb(244, 63, 94), rgb(251, 146, 60), { 17, 9, 12 })
 Theme.Presets.Emerald = makePreset(rgb(52, 211, 153), rgb(163, 230, 53), { 8, 15, 13 })
@@ -763,7 +811,7 @@ Theme.Presets.Sunset = makePreset(rgb(251, 113, 133), rgb(251, 191, 36), { 16, 1
 Theme.Presets.Sakura = makePreset(rgb(244, 114, 182), rgb(167, 139, 250), { 17, 10, 18 })
 Theme.Presets.Mono = makePreset(rgb(226, 232, 240), rgb(148, 163, 184), { 10, 10, 12 })
 
-Theme.Colors = Util.Copy(Theme.Presets.Nox)
+Theme.Colors = Util.Copy(Theme.Presets.Doca)
 
 function Theme.Get(key)
 	return Theme.Colors[key]
@@ -833,7 +881,7 @@ function Theme.Refresh(animated)
 		else
 			local ok, err = pcall(entry.fn, Theme.Colors, animated)
 			if not ok then
-				warn("[NOX] ошибка перекраски: " .. tostring(err))
+				warn("[Doca] theme refresh error: " .. tostring(err))
 			end
 			index = index + 1
 		end
@@ -893,11 +941,11 @@ function Input.Init()
 	Input._ready = true
 	local uis = Services.UserInputService
 
-	Nox.Maid:Give(uis.InputBegan:Connect(function(input, processed)
+	Doca.Maid:Give(uis.InputBegan:Connect(function(input, processed)
 		Input.Began:Fire(input, processed)
 	end))
 
-	Nox.Maid:Give(uis.InputEnded:Connect(function(input, processed)
+	Doca.Maid:Give(uis.InputEnded:Connect(function(input, processed)
 		Input.Ended:Fire(input, processed)
 		local drag = Input.ActiveDrag
 		if drag then
@@ -910,7 +958,7 @@ function Input.Init()
 		end
 	end))
 
-	Nox.Maid:Give(uis.InputChanged:Connect(function(input, processed)
+	Doca.Maid:Give(uis.InputChanged:Connect(function(input, processed)
 		Input.Changed:Fire(input, processed)
 		local drag = Input.ActiveDrag
 		if not drag then
@@ -953,7 +1001,7 @@ function Input.StopDrag()
 	if drag.OnEnd then
 		local ok, err = pcall(drag.OnEnd, drag)
 		if not ok then
-			warn("[NOX] ошибка завершения перетаскивания: " .. tostring(err))
+			warn("[Doca] drag end error: " .. tostring(err))
 		end
 	end
 end
@@ -1000,21 +1048,1548 @@ function Util.Icon(name)
 	return Util.Icons[name] or name or Util.Icons.Diamond
 end
 
+--------------------------------------------------------------------------------
+--  ДАННЫЕ ПЕРЕВОДЧИКА (генерируются из src/lang/*.json — не править вручную)
+--------------------------------------------------------------------------------
+local LangData = {
+	Languages = {
+		{ "aa", "Afar", "Afaraf", "" },
+		{ "ab", "Abkhazian", "Аҧсуа", "" },
+		{ "ae", "Avestan", "avesta", "" },
+		{ "af", "Afrikaans", "Afrikaans", "" },
+		{ "ak", "Akan", "Akan", "" },
+		{ "am", "Amharic", "አማርኛ", "" },
+		{ "an", "Aragonese", "aragonés", "" },
+		{ "ar", "Arabic", "العربية", "r" },
+		{ "as", "Assamese", "অসমীয়া", "" },
+		{ "av", "Avaric", "авар мацӀ", "" },
+		{ "ay", "Aymara", "aymar aru", "" },
+		{ "az", "Azerbaijani", "azərbaycan dili", "" },
+		{ "ba", "Bashkir", "башҡорт теле", "" },
+		{ "be", "Belarusian", "беларуская", "" },
+		{ "bg", "Bulgarian", "български", "" },
+		{ "bh", "Bihari", "भोजपुरी", "" },
+		{ "bi", "Bislama", "Bislama", "" },
+		{ "bm", "Bambara", "bamanankan", "" },
+		{ "bn", "Bengali", "বাংলা", "" },
+		{ "bo", "Tibetan", "བོད་ཡིག", "" },
+		{ "br", "Breton", "brezhoneg", "" },
+		{ "bs", "Bosnian", "bosanski", "" },
+		{ "ca", "Catalan", "català", "" },
+		{ "ce", "Chechen", "нохчийн мотт", "" },
+		{ "ch", "Chamorro", "Chamoru", "" },
+		{ "co", "Corsican", "corsu", "" },
+		{ "cr", "Cree", "ᓀᐦᐃᔭᐍᐏᐣ", "" },
+		{ "cs", "Czech", "čeština", "" },
+		{ "cu", "Church Slavic", "ѩзыкъ словѣньскъ", "" },
+		{ "cv", "Chuvash", "чӑваш чӗлхи", "" },
+		{ "cy", "Welsh", "Cymraeg", "" },
+		{ "da", "Danish", "dansk", "" },
+		{ "de", "German", "Deutsch", "" },
+		{ "dv", "Divehi", "ދިވެހި", "r" },
+		{ "dz", "Dzongkha", "རྫོང་ཁ", "" },
+		{ "ee", "Ewe", "Eʋegbe", "" },
+		{ "el", "Greek", "Ελληνικά", "" },
+		{ "en", "English", "English", "" },
+		{ "eo", "Esperanto", "Esperanto", "" },
+		{ "es", "Spanish", "español", "" },
+		{ "et", "Estonian", "eesti", "" },
+		{ "eu", "Basque", "euskara", "" },
+		{ "fa", "Persian", "فارسی", "r" },
+		{ "ff", "Fula", "Fulfulde", "" },
+		{ "fi", "Finnish", "suomi", "" },
+		{ "fj", "Fijian", "vosa Vakaviti", "" },
+		{ "fo", "Faroese", "føroyskt", "" },
+		{ "fr", "French", "français", "" },
+		{ "fy", "Western Frisian", "Frysk", "" },
+		{ "ga", "Irish", "Gaeilge", "" },
+		{ "gd", "Scottish Gaelic", "Gàidhlig", "" },
+		{ "gl", "Galician", "galego", "" },
+		{ "gn", "Guarani", "Avañe'ẽ", "" },
+		{ "gu", "Gujarati", "ગુજરાતી", "" },
+		{ "gv", "Manx", "Gaelg", "" },
+		{ "ha", "Hausa", "Hausa", "" },
+		{ "he", "Hebrew", "עברית", "r" },
+		{ "hi", "Hindi", "हिन्दी", "" },
+		{ "ho", "Hiri Motu", "Hiri Motu", "" },
+		{ "hr", "Croatian", "hrvatski", "" },
+		{ "ht", "Haitian Creole", "Kreyòl ayisyen", "" },
+		{ "hu", "Hungarian", "magyar", "" },
+		{ "hy", "Armenian", "Հայերեն", "" },
+		{ "hz", "Herero", "Otjiherero", "" },
+		{ "ia", "Interlingua", "Interlingua", "" },
+		{ "id", "Indonesian", "Bahasa Indonesia", "" },
+		{ "ie", "Interlingue", "Interlingue", "" },
+		{ "ig", "Igbo", "Asụsụ Igbo", "" },
+		{ "ii", "Sichuan Yi", "ꆈꌠ꒿", "" },
+		{ "ik", "Inupiaq", "Iñupiaq", "" },
+		{ "io", "Ido", "Ido", "" },
+		{ "is", "Icelandic", "íslenska", "" },
+		{ "it", "Italian", "italiano", "" },
+		{ "iu", "Inuktitut", "ᐃᓄᒃᑎᑐᑦ", "" },
+		{ "ja", "Japanese", "日本語", "" },
+		{ "jv", "Javanese", "basa Jawa", "" },
+		{ "ka", "Georgian", "ქართული", "" },
+		{ "kg", "Kongo", "Kikongo", "" },
+		{ "ki", "Kikuyu", "Gĩkũyũ", "" },
+		{ "kj", "Kuanyama", "Kuanyama", "" },
+		{ "kk", "Kazakh", "қазақ тілі", "" },
+		{ "kl", "Kalaallisut", "kalaallisut", "" },
+		{ "km", "Khmer", "ខ្មែរ", "" },
+		{ "kn", "Kannada", "ಕನ್ನಡ", "" },
+		{ "ko", "Korean", "한국어", "" },
+		{ "kr", "Kanuri", "Kanuri", "" },
+		{ "ks", "Kashmiri", "कश्मीरी", "" },
+		{ "ku", "Kurdish", "Kurdî", "" },
+		{ "kv", "Komi", "коми кыв", "" },
+		{ "kw", "Cornish", "Kernewek", "" },
+		{ "ky", "Kyrgyz", "кыргызча", "" },
+		{ "la", "Latin", "latine", "" },
+		{ "lb", "Luxembourgish", "Lëtzebuergesch", "" },
+		{ "lg", "Ganda", "Luganda", "" },
+		{ "li", "Limburgish", "Limburgs", "" },
+		{ "ln", "Lingala", "lingála", "" },
+		{ "lo", "Lao", "ລາວ", "" },
+		{ "lt", "Lithuanian", "lietuvių", "" },
+		{ "lu", "Luba-Katanga", "Kiluba", "" },
+		{ "lv", "Latvian", "latviešu", "" },
+		{ "mg", "Malagasy", "Malagasy", "" },
+		{ "mh", "Marshallese", "Kajin M̧ajeļ", "" },
+		{ "mi", "Māori", "te reo Māori", "" },
+		{ "mk", "Macedonian", "македонски", "" },
+		{ "ml", "Malayalam", "മലയാളം", "" },
+		{ "mn", "Mongolian", "монгол", "" },
+		{ "mr", "Marathi", "मराठी", "" },
+		{ "ms", "Malay", "Bahasa Melayu", "" },
+		{ "mt", "Maltese", "Malti", "" },
+		{ "my", "Burmese", "မြန်မာ", "" },
+		{ "na", "Nauru", "Dorerin Naoero", "" },
+		{ "nb", "Norwegian Bokmål", "norsk bokmål", "" },
+		{ "nd", "North Ndebele", "isiNdebele", "" },
+		{ "ne", "Nepali", "नेपाली", "" },
+		{ "ng", "Ndonga", "Owambo", "" },
+		{ "nl", "Dutch", "Nederlands", "" },
+		{ "nn", "Norwegian Nynorsk", "norsk nynorsk", "" },
+		{ "no", "Norwegian", "norsk", "" },
+		{ "nr", "South Ndebele", "isiNdebele", "" },
+		{ "nv", "Navajo", "Diné bizaad", "" },
+		{ "ny", "Chichewa", "Chichewa", "" },
+		{ "oc", "Occitan", "occitan", "" },
+		{ "oj", "Ojibwe", "ᐊᓂᔑᓈᐯᒧᐎᓐ", "" },
+		{ "om", "Oromo", "Afaan Oromoo", "" },
+		{ "or", "Odia", "ଓଡ଼ିଆ", "" },
+		{ "os", "Ossetian", "ирон æвзаг", "" },
+		{ "pa", "Punjabi", "ਪੰਜਾਬੀ", "" },
+		{ "pi", "Pali", "पाऴि", "" },
+		{ "pl", "Polish", "polski", "" },
+		{ "ps", "Pashto", "پښتو", "r" },
+		{ "pt", "Portuguese", "português", "" },
+		{ "qu", "Quechua", "Runa Simi", "" },
+		{ "rm", "Romansh", "rumantsch", "" },
+		{ "rn", "Kirundi", "Ikirundi", "" },
+		{ "ro", "Romanian", "română", "" },
+		{ "ru", "Russian", "Русский", "" },
+		{ "rw", "Kinyarwanda", "Ikinyarwanda", "" },
+		{ "sa", "Sanskrit", "संस्कृतम्", "" },
+		{ "sc", "Sardinian", "sardu", "" },
+		{ "sd", "Sindhi", "سنڌي", "r" },
+		{ "se", "Northern Sami", "davvisámegiella", "" },
+		{ "sg", "Sango", "yângâ tî sängö", "" },
+		{ "si", "Sinhala", "සිංහල", "" },
+		{ "sk", "Slovak", "slovenčina", "" },
+		{ "sl", "Slovenian", "slovenščina", "" },
+		{ "sm", "Samoan", "gagana Samoa", "" },
+		{ "sn", "Shona", "chiShona", "" },
+		{ "so", "Somali", "Soomaaliga", "" },
+		{ "sq", "Albanian", "shqip", "" },
+		{ "sr", "Serbian", "српски", "" },
+		{ "ss", "Swati", "SiSwati", "" },
+		{ "st", "Southern Sotho", "Sesotho", "" },
+		{ "su", "Sundanese", "Basa Sunda", "" },
+		{ "sv", "Swedish", "svenska", "" },
+		{ "sw", "Swahili", "Kiswahili", "" },
+		{ "ta", "Tamil", "தமிழ்", "" },
+		{ "te", "Telugu", "తెలుగు", "" },
+		{ "tg", "Tajik", "тоҷикӣ", "" },
+		{ "th", "Thai", "ไทย", "" },
+		{ "ti", "Tigrinya", "ትግርኛ", "" },
+		{ "tk", "Turkmen", "Türkmençe", "" },
+		{ "tl", "Tagalog", "Tagalog", "" },
+		{ "tn", "Tswana", "Setswana", "" },
+		{ "to", "Tongan", "lea fakatonga", "" },
+		{ "tr", "Turkish", "Türkçe", "" },
+		{ "ts", "Tsonga", "Xitsonga", "" },
+		{ "tt", "Tatar", "татар теле", "" },
+		{ "tw", "Twi", "Twi", "" },
+		{ "ty", "Tahitian", "Reo Tahiti", "" },
+		{ "ug", "Uyghur", "ئۇيغۇرچە", "r" },
+		{ "uk", "Ukrainian", "Українська", "" },
+		{ "ur", "Urdu", "اردو", "r" },
+		{ "uz", "Uzbek", "oʻzbekcha", "" },
+		{ "ve", "Venda", "Tshivenḓa", "" },
+		{ "vi", "Vietnamese", "Tiếng Việt", "" },
+		{ "vo", "Volapük", "Volapük", "" },
+		{ "wa", "Walloon", "walon", "" },
+		{ "wo", "Wolof", "Wolof", "" },
+		{ "xh", "Xhosa", "isiXhosa", "" },
+		{ "yi", "Yiddish", "ייִדיש", "r" },
+		{ "yo", "Yoruba", "Yorùbá", "" },
+		{ "za", "Zhuang", "Vahcuengh", "" },
+		{ "zh", "Chinese (Simplified)", "简体中文", "" },
+		{ "zu", "Zulu", "isiZulu", "" },
+		{ "zh-TW", "Chinese (Traditional)", "繁體中文", "" },
+		{ "fil", "Filipino", "Filipino", "" },
+		{ "ceb", "Cebuano", "Cebuano", "" },
+		{ "haw", "Hawaiian", "ʻŌlelo Hawaiʻi", "" },
+		{ "hmn", "Hmong", "Hmoob", "" },
+	},
+	Strings = {
+		["ru"] = {
+			["Search settings…"] = "Поиск по настройкам…",
+			["Nothing found"] = "Ничего не найдено",
+			["Minimize to the avatar"] = "Свернуть в аватар",
+			["Close and turn everything off"] = "Закрыть и выключить всё",
+			["Language"] = "Язык",
+			["Settings"] = "Настройки",
+			["Appearance"] = "Оформление",
+			["Theme"] = "Тема",
+			["Accent color"] = "Акцентный цвет",
+			["Second gradient color"] = "Второй цвет градиента",
+			["Interface scale"] = "Масштаб интерфейса",
+			["Animation speed"] = "Скорость анимаций",
+			["0% — no animations at all"] = "0% — полностью без анимаций",
+			["Background blur"] = "Размытие фона",
+			["Dim behind the window"] = "Затемнение за окном",
+			["Interface"] = "Интерфейс",
+			["Menu key"] = "Клавиша меню",
+			["Opens and closes the window"] = "Открывает и закрывает окно",
+			["Show the avatar button"] = "Показывать кнопку-аватар",
+			["Floating avatar that opens the window"] = "Плавающий аватар для открытия окна",
+			["Drag the button"] = "Перетаскивать кнопку",
+			["Notifications"] = "Уведомления",
+			["New position: %s"] = "Новая позиция: %s",
+			["Watermark"] = "Ватермарк",
+			["FPS, ping and time in the screen corner"] = "FPS, пинг и время в углу экрана",
+			["Keybind list"] = "Список биндов",
+			["Show a test notification"] = "Показать тестовое уведомление",
+			["Notifications stack up and slide away smoothly."] = "Уведомления стекаются в стопку и плавно уезжают.",
+			["About"] = "О библиотеке",
+			["The window opens and closes from the floating avatar button. Drag the button — it snaps to the screen edge. Right-click a slider to reset it, right-click a keybind to change its mode."] = "Окно открывается и закрывается из плавающей кнопки-аватара. Кнопку можно перетащить — она прилипнет к краю экрана. ПКМ по слайдеру сбрасывает значение, ПКМ по бинду меняет режим.",
+			["Close %s"] = "Закрыть %s",
+			["Choose language…"] = "Выбрать язык…",
+			["Current language"] = "Текущий язык",
+			["Online translation"] = "Онлайн-перевод",
+			["Machine-translates your own labels (needs HTTP access)"] = "Машинно переводит ваши собственные подписи (нужен доступ к HTTP)",
+			["Clear translation cache"] = "Очистить кэш переводов",
+			["Translation cache cleared"] = "Кэш переводов очищен",
+			["Close %s?"] = "Закрыть %s?",
+			["All enabled functions will be turned off and the menu will be unloaded."] = "Все включённые функции будут выключены, а меню выгружено.",
+			["Active functions"] = "Активные функции",
+			["No functions are enabled."] = "Включённых функций нет.",
+			["Yes"] = "Да",
+			["No"] = "Нет",
+			["All functions turned off"] = "Все функции выключены",
+			["Turned off: %d"] = "Выключено: %d",
+			["See you soon!"] = "До скорой встречи!",
+			["Choose your language"] = "Выберите язык",
+			["Search languages…"] = "Поиск языка…",
+			["System language"] = "Язык системы",
+			["Built-in translation"] = "Встроенный перевод",
+			["No languages found"] = "Языки не найдены",
+			["Online translation is not available here — untranslated text stays in English."] = "Онлайн-перевод здесь недоступен — непереведённый текст останется на английском.",
+			["Language: %s"] = "Язык: %s",
+			["Toggle"] = "Переключатель",
+			["Hold"] = "Удержание",
+			["Always"] = "Всегда",
+			["Press a key…"] = "Нажмите клавишу…",
+			["LMB — set key · RMB — mode · Backspace — clear"] = "ЛКМ — назначить клавишу · ПКМ — режим · Backspace — очистить",
+			["BINDS"] = "БИНДЫ",
+			["Click again to confirm"] = "Нажмите ещё раз",
+			["Select…"] = "Выбрать…",
+			["%d selected"] = "Выбрано: %d",
+			["Search…"] = "Поиск…",
+			["Enter text…"] = "Введите текст…",
+			["Error"] = "Ошибка",
+			["Rainbow mode"] = "Радужный режим",
+			["Configurations"] = "Конфигурации",
+			["Config name"] = "Имя конфига",
+			["Saved"] = "Сохранённые",
+			["Nothing yet"] = "Пока пусто",
+			["Save"] = "Сохранить",
+			["Config saved"] = "Конфиг сохранён",
+			["Load"] = "Загрузить",
+			["Applied settings: %d"] = "Применено настроек: %d",
+			["Delete"] = "Удалить",
+			["Config deleted"] = "Конфиг удалён",
+			["Export to clipboard"] = "Экспорт в буфер",
+			["Export"] = "Экспорт",
+			["Settings copied to the clipboard"] = "Настройки скопированы в буфер обмена",
+			["Export unavailable"] = "Экспорт недоступен",
+			["The clipboard is not supported in your environment"] = "Буфер обмена не поддерживается вашим окружением",
+			["Import from clipboard"] = "Импорт из буфера",
+			["Import unavailable"] = "Импорт недоступен",
+			["Failed to read the clipboard"] = "Не удалось прочитать буфер обмена",
+			["Import finished"] = "Импорт завершён",
+			["Import error"] = "Ошибка импорта",
+			["Autoload"] = "Автозагрузка",
+			["Load the selected config on startup"] = "Загружать выбранный конфиг при запуске",
+			["Select a config from the list first"] = "Сначала выберите конфиг из списка",
+			["No file access"] = "Нет доступа к файлам",
+			["Configs are stored only until you leave the game. Use clipboard export."] = "Конфиги хранятся только до выхода из игры. Используйте экспорт в буфер обмена.",
+			["Config loaded"] = "Конфиг загружен",
+			["Autoload: applied settings — %d"] = "Автозагрузка: применено настроек — %d",
+			["Enter a config name"] = "Введите имя конфига",
+			["Failed to serialize settings"] = "Не удалось сериализовать настройки",
+			["Choose a config"] = "Выберите конфиг",
+			["File not found"] = "Файл не найден",
+			["Failed to read the file"] = "Не удалось прочитать файл",
+			["Config not found"] = "Конфиг не найден",
+			["File is corrupted"] = "Файл повреждён",
+			["Invalid data format"] = "Неверный формат данных",
+			["Autoload is not configured"] = "Автозагрузка не настроена",
+		},
+		["uk"] = {
+			["Search settings…"] = "Пошук у налаштуваннях…",
+			["Nothing found"] = "Нічого не знайдено",
+			["Minimize to the avatar"] = "Згорнути в аватар",
+			["Close and turn everything off"] = "Закрити й вимкнути все",
+			["Language"] = "Мова",
+			["Settings"] = "Налаштування",
+			["Appearance"] = "Оформлення",
+			["Theme"] = "Тема",
+			["Accent color"] = "Акцентний колір",
+			["Interface scale"] = "Масштаб інтерфейсу",
+			["Animation speed"] = "Швидкість анімацій",
+			["Interface"] = "Інтерфейс",
+			["Menu key"] = "Клавіша меню",
+			["Notifications"] = "Сповіщення",
+			["Watermark"] = "Водяний знак",
+			["About"] = "Про бібліотеку",
+			["Close %s"] = "Закрити %s",
+			["Choose language…"] = "Обрати мову…",
+			["Online translation"] = "Онлайн-переклад",
+			["Close %s?"] = "Закрити %s?",
+			["All enabled functions will be turned off and the menu will be unloaded."] = "Усі ввімкнені функції буде вимкнено, а меню вивантажено.",
+			["Active functions"] = "Активні функції",
+			["No functions are enabled."] = "Ввімкнених функцій немає.",
+			["Yes"] = "Так",
+			["No"] = "Ні",
+			["All functions turned off"] = "Усі функції вимкнено",
+			["See you soon!"] = "До зустрічі!",
+			["Choose your language"] = "Оберіть мову",
+			["Search languages…"] = "Пошук мови…",
+			["System language"] = "Мова системи",
+			["Built-in translation"] = "Вбудований переклад",
+			["No languages found"] = "Мов не знайдено",
+			["Toggle"] = "Перемикач",
+			["Hold"] = "Утримання",
+			["Always"] = "Завжди",
+			["Press a key…"] = "Натисніть клавішу…",
+			["BINDS"] = "БІНДИ",
+			["Click again to confirm"] = "Натисніть ще раз",
+			["Select…"] = "Обрати…",
+			["Search…"] = "Пошук…",
+			["Enter text…"] = "Введіть текст…",
+			["Rainbow mode"] = "Райдужний режим",
+			["Configurations"] = "Конфігурації",
+			["Config name"] = "Ім'я конфігу",
+			["Save"] = "Зберегти",
+			["Load"] = "Завантажити",
+			["Delete"] = "Видалити",
+			["Autoload"] = "Автозавантаження",
+			["Turned off: %d"] = "Вимкнено: %d",
+		},
+		["es"] = {
+			["Search settings…"] = "Buscar ajustes…",
+			["Nothing found"] = "No se encontró nada",
+			["Minimize to the avatar"] = "Minimizar al avatar",
+			["Close and turn everything off"] = "Cerrar y apagar todo",
+			["Language"] = "Idioma",
+			["Settings"] = "Ajustes",
+			["Appearance"] = "Apariencia",
+			["Theme"] = "Tema",
+			["Accent color"] = "Color de acento",
+			["Interface scale"] = "Escala de la interfaz",
+			["Animation speed"] = "Velocidad de animación",
+			["Interface"] = "Interfaz",
+			["Menu key"] = "Tecla del menú",
+			["Notifications"] = "Notificaciones",
+			["Watermark"] = "Marca de agua",
+			["About"] = "Acerca de",
+			["Close %s"] = "Cerrar %s",
+			["Choose language…"] = "Elegir idioma…",
+			["Online translation"] = "Traducción en línea",
+			["Close %s?"] = "¿Cerrar %s?",
+			["All enabled functions will be turned off and the menu will be unloaded."] = "Todas las funciones activas se apagarán y el menú se descargará.",
+			["Active functions"] = "Funciones activas",
+			["No functions are enabled."] = "No hay funciones activadas.",
+			["Yes"] = "Sí",
+			["No"] = "No",
+			["All functions turned off"] = "Todas las funciones apagadas",
+			["See you soon!"] = "¡Hasta pronto!",
+			["Choose your language"] = "Elige tu idioma",
+			["Search languages…"] = "Buscar idioma…",
+			["System language"] = "Idioma del sistema",
+			["Built-in translation"] = "Traducción integrada",
+			["No languages found"] = "No se encontraron idiomas",
+			["Toggle"] = "Interruptor",
+			["Hold"] = "Mantener",
+			["Always"] = "Siempre",
+			["Press a key…"] = "Pulsa una tecla…",
+			["BINDS"] = "ATAJOS",
+			["Click again to confirm"] = "Haz clic otra vez",
+			["Select…"] = "Seleccionar…",
+			["Search…"] = "Buscar…",
+			["Enter text…"] = "Escribe texto…",
+			["Rainbow mode"] = "Modo arcoíris",
+			["Configurations"] = "Configuraciones",
+			["Config name"] = "Nombre de la config.",
+			["Save"] = "Guardar",
+			["Load"] = "Cargar",
+			["Delete"] = "Eliminar",
+			["Autoload"] = "Carga automática",
+			["Turned off: %d"] = "Apagadas: %d",
+		},
+		["de"] = {
+			["Search settings…"] = "Einstellungen suchen…",
+			["Nothing found"] = "Nichts gefunden",
+			["Minimize to the avatar"] = "In den Avatar minimieren",
+			["Close and turn everything off"] = "Schließen und alles ausschalten",
+			["Language"] = "Sprache",
+			["Settings"] = "Einstellungen",
+			["Appearance"] = "Darstellung",
+			["Theme"] = "Design",
+			["Accent color"] = "Akzentfarbe",
+			["Interface scale"] = "Oberflächengröße",
+			["Animation speed"] = "Animationsgeschwindigkeit",
+			["Interface"] = "Oberfläche",
+			["Menu key"] = "Menütaste",
+			["Notifications"] = "Benachrichtigungen",
+			["Watermark"] = "Wasserzeichen",
+			["About"] = "Info",
+			["Close %s"] = "%s schließen",
+			["Choose language…"] = "Sprache wählen…",
+			["Online translation"] = "Online-Übersetzung",
+			["Close %s?"] = "%s schließen?",
+			["All enabled functions will be turned off and the menu will be unloaded."] = "Alle aktiven Funktionen werden ausgeschaltet und das Menü wird entladen.",
+			["Active functions"] = "Aktive Funktionen",
+			["No functions are enabled."] = "Keine Funktionen aktiv.",
+			["Yes"] = "Ja",
+			["No"] = "Nein",
+			["All functions turned off"] = "Alle Funktionen ausgeschaltet",
+			["See you soon!"] = "Bis bald!",
+			["Choose your language"] = "Wähle deine Sprache",
+			["Search languages…"] = "Sprache suchen…",
+			["System language"] = "Systemsprache",
+			["Built-in translation"] = "Integrierte Übersetzung",
+			["No languages found"] = "Keine Sprachen gefunden",
+			["Toggle"] = "Umschalten",
+			["Hold"] = "Halten",
+			["Always"] = "Immer",
+			["Press a key…"] = "Taste drücken…",
+			["BINDS"] = "TASTEN",
+			["Click again to confirm"] = "Zum Bestätigen erneut klicken",
+			["Select…"] = "Auswählen…",
+			["Search…"] = "Suchen…",
+			["Enter text…"] = "Text eingeben…",
+			["Rainbow mode"] = "Regenbogenmodus",
+			["Configurations"] = "Konfigurationen",
+			["Config name"] = "Konfigname",
+			["Save"] = "Speichern",
+			["Load"] = "Laden",
+			["Delete"] = "Löschen",
+			["Autoload"] = "Autoload",
+			["Turned off: %d"] = "Ausgeschaltet: %d",
+		},
+		["fr"] = {
+			["Search settings…"] = "Rechercher dans les réglages…",
+			["Nothing found"] = "Aucun résultat",
+			["Minimize to the avatar"] = "Réduire dans l'avatar",
+			["Close and turn everything off"] = "Fermer et tout désactiver",
+			["Language"] = "Langue",
+			["Settings"] = "Réglages",
+			["Appearance"] = "Apparence",
+			["Theme"] = "Thème",
+			["Accent color"] = "Couleur d'accent",
+			["Interface scale"] = "Échelle de l'interface",
+			["Animation speed"] = "Vitesse des animations",
+			["Interface"] = "Interface",
+			["Menu key"] = "Touche du menu",
+			["Notifications"] = "Notifications",
+			["Watermark"] = "Filigrane",
+			["About"] = "À propos",
+			["Close %s"] = "Fermer %s",
+			["Choose language…"] = "Choisir la langue…",
+			["Online translation"] = "Traduction en ligne",
+			["Close %s?"] = "Fermer %s ?",
+			["All enabled functions will be turned off and the menu will be unloaded."] = "Toutes les fonctions activées seront désactivées et le menu sera déchargé.",
+			["Active functions"] = "Fonctions actives",
+			["No functions are enabled."] = "Aucune fonction activée.",
+			["Yes"] = "Oui",
+			["No"] = "Non",
+			["All functions turned off"] = "Toutes les fonctions sont désactivées",
+			["See you soon!"] = "À bientôt !",
+			["Choose your language"] = "Choisissez votre langue",
+			["Search languages…"] = "Rechercher une langue…",
+			["System language"] = "Langue du système",
+			["Built-in translation"] = "Traduction intégrée",
+			["No languages found"] = "Aucune langue trouvée",
+			["Toggle"] = "Basculer",
+			["Hold"] = "Maintenir",
+			["Always"] = "Toujours",
+			["Press a key…"] = "Appuyez sur une touche…",
+			["BINDS"] = "RACCOURCIS",
+			["Click again to confirm"] = "Cliquez à nouveau pour confirmer",
+			["Select…"] = "Sélectionner…",
+			["Search…"] = "Rechercher…",
+			["Enter text…"] = "Saisir du texte…",
+			["Rainbow mode"] = "Mode arc-en-ciel",
+			["Configurations"] = "Configurations",
+			["Config name"] = "Nom de la config",
+			["Save"] = "Enregistrer",
+			["Load"] = "Charger",
+			["Delete"] = "Supprimer",
+			["Autoload"] = "Chargement auto",
+			["Turned off: %d"] = "Désactivées : %d",
+		},
+		["pt"] = {
+			["Search settings…"] = "Pesquisar configurações…",
+			["Nothing found"] = "Nada encontrado",
+			["Minimize to the avatar"] = "Minimizar para o avatar",
+			["Close and turn everything off"] = "Fechar e desligar tudo",
+			["Language"] = "Idioma",
+			["Settings"] = "Configurações",
+			["Appearance"] = "Aparência",
+			["Theme"] = "Tema",
+			["Accent color"] = "Cor de destaque",
+			["Interface scale"] = "Escala da interface",
+			["Animation speed"] = "Velocidade das animações",
+			["Interface"] = "Interface",
+			["Menu key"] = "Tecla do menu",
+			["Notifications"] = "Notificações",
+			["Watermark"] = "Marca d'água",
+			["About"] = "Sobre",
+			["Close %s"] = "Fechar %s",
+			["Choose language…"] = "Escolher idioma…",
+			["Online translation"] = "Tradução online",
+			["Close %s?"] = "Fechar %s?",
+			["All enabled functions will be turned off and the menu will be unloaded."] = "Todas as funções ativas serão desligadas e o menu será descarregado.",
+			["Active functions"] = "Funções ativas",
+			["No functions are enabled."] = "Nenhuma função ativada.",
+			["Yes"] = "Sim",
+			["No"] = "Não",
+			["All functions turned off"] = "Todas as funções desligadas",
+			["See you soon!"] = "Até logo!",
+			["Choose your language"] = "Escolha seu idioma",
+			["Search languages…"] = "Pesquisar idioma…",
+			["System language"] = "Idioma do sistema",
+			["Built-in translation"] = "Tradução integrada",
+			["No languages found"] = "Nenhum idioma encontrado",
+			["Toggle"] = "Alternar",
+			["Hold"] = "Segurar",
+			["Always"] = "Sempre",
+			["Press a key…"] = "Pressione uma tecla…",
+			["BINDS"] = "ATALHOS",
+			["Click again to confirm"] = "Clique novamente para confirmar",
+			["Select…"] = "Selecionar…",
+			["Search…"] = "Pesquisar…",
+			["Enter text…"] = "Digite o texto…",
+			["Rainbow mode"] = "Modo arco-íris",
+			["Configurations"] = "Configurações salvas",
+			["Config name"] = "Nome da config.",
+			["Save"] = "Salvar",
+			["Load"] = "Carregar",
+			["Delete"] = "Excluir",
+			["Autoload"] = "Carga automática",
+			["Turned off: %d"] = "Desligadas: %d",
+		},
+		["it"] = {
+			["Search settings…"] = "Cerca nelle impostazioni…",
+			["Nothing found"] = "Nessun risultato",
+			["Minimize to the avatar"] = "Riduci nell'avatar",
+			["Close and turn everything off"] = "Chiudi e spegni tutto",
+			["Language"] = "Lingua",
+			["Settings"] = "Impostazioni",
+			["Appearance"] = "Aspetto",
+			["Theme"] = "Tema",
+			["Accent color"] = "Colore d'accento",
+			["Interface scale"] = "Scala dell'interfaccia",
+			["Animation speed"] = "Velocità animazioni",
+			["Interface"] = "Interfaccia",
+			["Menu key"] = "Tasto del menu",
+			["Notifications"] = "Notifiche",
+			["Watermark"] = "Filigrana",
+			["About"] = "Informazioni",
+			["Close %s"] = "Chiudi %s",
+			["Choose language…"] = "Scegli la lingua…",
+			["Online translation"] = "Traduzione online",
+			["Close %s?"] = "Chiudere %s?",
+			["All enabled functions will be turned off and the menu will be unloaded."] = "Tutte le funzioni attive verranno spente e il menu verrà scaricato.",
+			["Active functions"] = "Funzioni attive",
+			["No functions are enabled."] = "Nessuna funzione attiva.",
+			["Yes"] = "Sì",
+			["No"] = "No",
+			["All functions turned off"] = "Tutte le funzioni spente",
+			["See you soon!"] = "A presto!",
+			["Choose your language"] = "Scegli la tua lingua",
+			["Search languages…"] = "Cerca lingua…",
+			["System language"] = "Lingua di sistema",
+			["Built-in translation"] = "Traduzione integrata",
+			["No languages found"] = "Nessuna lingua trovata",
+			["Toggle"] = "Interruttore",
+			["Hold"] = "Tieni premuto",
+			["Always"] = "Sempre",
+			["Press a key…"] = "Premi un tasto…",
+			["BINDS"] = "TASTI",
+			["Click again to confirm"] = "Clicca di nuovo per confermare",
+			["Select…"] = "Seleziona…",
+			["Search…"] = "Cerca…",
+			["Enter text…"] = "Inserisci testo…",
+			["Rainbow mode"] = "Modalità arcobaleno",
+			["Configurations"] = "Configurazioni",
+			["Config name"] = "Nome config",
+			["Save"] = "Salva",
+			["Load"] = "Carica",
+			["Delete"] = "Elimina",
+			["Autoload"] = "Caricamento auto",
+			["Turned off: %d"] = "Spente: %d",
+		},
+		["tr"] = {
+			["Search settings…"] = "Ayarlarda ara…",
+			["Nothing found"] = "Hiçbir şey bulunamadı",
+			["Minimize to the avatar"] = "Avatara küçült",
+			["Close and turn everything off"] = "Kapat ve her şeyi devre dışı bırak",
+			["Language"] = "Dil",
+			["Settings"] = "Ayarlar",
+			["Appearance"] = "Görünüm",
+			["Theme"] = "Tema",
+			["Accent color"] = "Vurgu rengi",
+			["Interface scale"] = "Arayüz ölçeği",
+			["Animation speed"] = "Animasyon hızı",
+			["Interface"] = "Arayüz",
+			["Menu key"] = "Menü tuşu",
+			["Notifications"] = "Bildirimler",
+			["Watermark"] = "Filigran",
+			["About"] = "Hakkında",
+			["Close %s"] = "%s kapat",
+			["Choose language…"] = "Dil seç…",
+			["Online translation"] = "Çevrimiçi çeviri",
+			["Close %s?"] = "%s kapatılsın mı?",
+			["All enabled functions will be turned off and the menu will be unloaded."] = "Etkin tüm işlevler kapatılacak ve menü kaldırılacak.",
+			["Active functions"] = "Etkin işlevler",
+			["No functions are enabled."] = "Etkin işlev yok.",
+			["Yes"] = "Evet",
+			["No"] = "Hayır",
+			["All functions turned off"] = "Tüm işlevler kapatıldı",
+			["See you soon!"] = "Görüşürüz!",
+			["Choose your language"] = "Dilinizi seçin",
+			["Search languages…"] = "Dil ara…",
+			["System language"] = "Sistem dili",
+			["Built-in translation"] = "Yerleşik çeviri",
+			["No languages found"] = "Dil bulunamadı",
+			["Toggle"] = "Aç/Kapat",
+			["Hold"] = "Basılı tut",
+			["Always"] = "Her zaman",
+			["Press a key…"] = "Bir tuşa basın…",
+			["BINDS"] = "TUŞLAR",
+			["Click again to confirm"] = "Onaylamak için tekrar tıklayın",
+			["Select…"] = "Seç…",
+			["Search…"] = "Ara…",
+			["Enter text…"] = "Metin girin…",
+			["Rainbow mode"] = "Gökkuşağı modu",
+			["Configurations"] = "Yapılandırmalar",
+			["Config name"] = "Yapılandırma adı",
+			["Save"] = "Kaydet",
+			["Load"] = "Yükle",
+			["Delete"] = "Sil",
+			["Autoload"] = "Otomatik yükle",
+			["Turned off: %d"] = "Kapatılan: %d",
+		},
+		["pl"] = {
+			["Search settings…"] = "Szukaj w ustawieniach…",
+			["Nothing found"] = "Nic nie znaleziono",
+			["Minimize to the avatar"] = "Zwiń do awatara",
+			["Close and turn everything off"] = "Zamknij i wyłącz wszystko",
+			["Language"] = "Język",
+			["Settings"] = "Ustawienia",
+			["Appearance"] = "Wygląd",
+			["Theme"] = "Motyw",
+			["Accent color"] = "Kolor akcentu",
+			["Interface scale"] = "Skala interfejsu",
+			["Animation speed"] = "Szybkość animacji",
+			["Interface"] = "Interfejs",
+			["Menu key"] = "Klawisz menu",
+			["Notifications"] = "Powiadomienia",
+			["Watermark"] = "Znak wodny",
+			["About"] = "O programie",
+			["Close %s"] = "Zamknij %s",
+			["Choose language…"] = "Wybierz język…",
+			["Online translation"] = "Tłumaczenie online",
+			["Close %s?"] = "Zamknąć %s?",
+			["All enabled functions will be turned off and the menu will be unloaded."] = "Wszystkie włączone funkcje zostaną wyłączone, a menu zostanie wyładowane.",
+			["Active functions"] = "Aktywne funkcje",
+			["No functions are enabled."] = "Brak włączonych funkcji.",
+			["Yes"] = "Tak",
+			["No"] = "Nie",
+			["All functions turned off"] = "Wszystkie funkcje wyłączone",
+			["See you soon!"] = "Do zobaczenia!",
+			["Choose your language"] = "Wybierz swój język",
+			["Search languages…"] = "Szukaj języka…",
+			["System language"] = "Język systemu",
+			["Built-in translation"] = "Wbudowane tłumaczenie",
+			["No languages found"] = "Nie znaleziono języków",
+			["Toggle"] = "Przełącznik",
+			["Hold"] = "Przytrzymanie",
+			["Always"] = "Zawsze",
+			["Press a key…"] = "Naciśnij klawisz…",
+			["BINDS"] = "SKRÓTY",
+			["Click again to confirm"] = "Kliknij ponownie, aby potwierdzić",
+			["Select…"] = "Wybierz…",
+			["Search…"] = "Szukaj…",
+			["Enter text…"] = "Wpisz tekst…",
+			["Rainbow mode"] = "Tryb tęczy",
+			["Configurations"] = "Konfiguracje",
+			["Config name"] = "Nazwa konfiguracji",
+			["Save"] = "Zapisz",
+			["Load"] = "Wczytaj",
+			["Delete"] = "Usuń",
+			["Autoload"] = "Autowczytywanie",
+			["Turned off: %d"] = "Wyłączono: %d",
+		},
+		["zh"] = {
+			["Search settings…"] = "搜索设置…",
+			["Nothing found"] = "未找到内容",
+			["Minimize to the avatar"] = "最小化到头像",
+			["Close and turn everything off"] = "关闭并关闭所有功能",
+			["Language"] = "语言",
+			["Settings"] = "设置",
+			["Appearance"] = "外观",
+			["Theme"] = "主题",
+			["Accent color"] = "强调色",
+			["Interface scale"] = "界面缩放",
+			["Animation speed"] = "动画速度",
+			["Interface"] = "界面",
+			["Menu key"] = "菜单按键",
+			["Notifications"] = "通知",
+			["Watermark"] = "水印",
+			["About"] = "关于",
+			["Close %s"] = "关闭 %s",
+			["Choose language…"] = "选择语言…",
+			["Online translation"] = "在线翻译",
+			["Close %s?"] = "关闭 %s？",
+			["All enabled functions will be turned off and the menu will be unloaded."] = "所有已开启的功能将被关闭，菜单将被卸载。",
+			["Active functions"] = "已启用的功能",
+			["No functions are enabled."] = "没有启用的功能。",
+			["Yes"] = "是",
+			["No"] = "否",
+			["All functions turned off"] = "所有功能已关闭",
+			["See you soon!"] = "再见！",
+			["Choose your language"] = "选择你的语言",
+			["Search languages…"] = "搜索语言…",
+			["System language"] = "系统语言",
+			["Built-in translation"] = "内置翻译",
+			["No languages found"] = "未找到语言",
+			["Toggle"] = "切换",
+			["Hold"] = "按住",
+			["Always"] = "始终",
+			["Press a key…"] = "按下按键…",
+			["BINDS"] = "按键绑定",
+			["Click again to confirm"] = "再次点击确认",
+			["Select…"] = "选择…",
+			["Search…"] = "搜索…",
+			["Enter text…"] = "输入文本…",
+			["Rainbow mode"] = "彩虹模式",
+			["Configurations"] = "配置",
+			["Config name"] = "配置名称",
+			["Save"] = "保存",
+			["Load"] = "加载",
+			["Delete"] = "删除",
+			["Autoload"] = "自动加载",
+			["Turned off: %d"] = "已关闭：%d",
+		},
+		["ja"] = {
+			["Search settings…"] = "設定を検索…",
+			["Nothing found"] = "見つかりません",
+			["Minimize to the avatar"] = "アバターに最小化",
+			["Close and turn everything off"] = "閉じてすべてオフにする",
+			["Language"] = "言語",
+			["Settings"] = "設定",
+			["Appearance"] = "外観",
+			["Theme"] = "テーマ",
+			["Accent color"] = "アクセントカラー",
+			["Interface scale"] = "UIスケール",
+			["Animation speed"] = "アニメーション速度",
+			["Interface"] = "インターフェース",
+			["Menu key"] = "メニューキー",
+			["Notifications"] = "通知",
+			["Watermark"] = "ウォーターマーク",
+			["About"] = "概要",
+			["Close %s"] = "%s を閉じる",
+			["Choose language…"] = "言語を選択…",
+			["Online translation"] = "オンライン翻訳",
+			["Close %s?"] = "%s を閉じますか？",
+			["All enabled functions will be turned off and the menu will be unloaded."] = "有効な機能はすべてオフになり、メニューはアンロードされます。",
+			["Active functions"] = "有効な機能",
+			["No functions are enabled."] = "有効な機能はありません。",
+			["Yes"] = "はい",
+			["No"] = "いいえ",
+			["All functions turned off"] = "すべての機能をオフにしました",
+			["See you soon!"] = "またね！",
+			["Choose your language"] = "言語を選択してください",
+			["Search languages…"] = "言語を検索…",
+			["System language"] = "システム言語",
+			["Built-in translation"] = "内蔵翻訳",
+			["No languages found"] = "言語が見つかりません",
+			["Toggle"] = "トグル",
+			["Hold"] = "長押し",
+			["Always"] = "常に",
+			["Press a key…"] = "キーを押してください…",
+			["BINDS"] = "キーバインド",
+			["Click again to confirm"] = "もう一度クリックで確定",
+			["Select…"] = "選択…",
+			["Search…"] = "検索…",
+			["Enter text…"] = "テキストを入力…",
+			["Rainbow mode"] = "レインボーモード",
+			["Configurations"] = "コンフィグ",
+			["Config name"] = "コンフィグ名",
+			["Save"] = "保存",
+			["Load"] = "読み込み",
+			["Delete"] = "削除",
+			["Autoload"] = "自動読み込み",
+			["Turned off: %d"] = "オフにした数：%d",
+		},
+		["ko"] = {
+			["Search settings…"] = "설정 검색…",
+			["Nothing found"] = "결과 없음",
+			["Minimize to the avatar"] = "아바타로 최소화",
+			["Close and turn everything off"] = "닫고 모두 끄기",
+			["Language"] = "언어",
+			["Settings"] = "설정",
+			["Appearance"] = "외관",
+			["Theme"] = "테마",
+			["Accent color"] = "강조 색상",
+			["Interface scale"] = "인터페이스 크기",
+			["Animation speed"] = "애니메이션 속도",
+			["Interface"] = "인터페이스",
+			["Menu key"] = "메뉴 키",
+			["Notifications"] = "알림",
+			["Watermark"] = "워터마크",
+			["About"] = "정보",
+			["Close %s"] = "%s 닫기",
+			["Choose language…"] = "언어 선택…",
+			["Online translation"] = "온라인 번역",
+			["Close %s?"] = "%s을(를) 닫을까요?",
+			["All enabled functions will be turned off and the menu will be unloaded."] = "켜져 있는 모든 기능이 꺼지고 메뉴가 언로드됩니다.",
+			["Active functions"] = "활성 기능",
+			["No functions are enabled."] = "켜진 기능이 없습니다.",
+			["Yes"] = "예",
+			["No"] = "아니요",
+			["All functions turned off"] = "모든 기능이 꺼졌습니다",
+			["See you soon!"] = "또 만나요!",
+			["Choose your language"] = "언어를 선택하세요",
+			["Search languages…"] = "언어 검색…",
+			["System language"] = "시스템 언어",
+			["Built-in translation"] = "내장 번역",
+			["No languages found"] = "언어를 찾을 수 없습니다",
+			["Toggle"] = "토글",
+			["Hold"] = "누르고 있기",
+			["Always"] = "항상",
+			["Press a key…"] = "키를 누르세요…",
+			["BINDS"] = "키 바인드",
+			["Click again to confirm"] = "확인하려면 다시 클릭",
+			["Select…"] = "선택…",
+			["Search…"] = "검색…",
+			["Enter text…"] = "텍스트 입력…",
+			["Rainbow mode"] = "무지개 모드",
+			["Configurations"] = "설정 파일",
+			["Config name"] = "설정 이름",
+			["Save"] = "저장",
+			["Load"] = "불러오기",
+			["Delete"] = "삭제",
+			["Autoload"] = "자동 불러오기",
+			["Turned off: %d"] = "꺼진 기능: %d",
+		},
+		["ar"] = {
+			["Search settings…"] = "ابحث في الإعدادات…",
+			["Nothing found"] = "لا توجد نتائج",
+			["Minimize to the avatar"] = "تصغير إلى الأفاتار",
+			["Close and turn everything off"] = "إغلاق وإيقاف كل شيء",
+			["Language"] = "اللغة",
+			["Settings"] = "الإعدادات",
+			["Appearance"] = "المظهر",
+			["Theme"] = "السمة",
+			["Accent color"] = "لون التمييز",
+			["Interface scale"] = "حجم الواجهة",
+			["Animation speed"] = "سرعة الحركة",
+			["Interface"] = "الواجهة",
+			["Menu key"] = "مفتاح القائمة",
+			["Notifications"] = "الإشعارات",
+			["Watermark"] = "العلامة المائية",
+			["About"] = "حول",
+			["Close %s"] = "إغلاق %s",
+			["Choose language…"] = "اختر اللغة…",
+			["Online translation"] = "الترجمة عبر الإنترنت",
+			["Close %s?"] = "هل تريد إغلاق %s؟",
+			["All enabled functions will be turned off and the menu will be unloaded."] = "سيتم إيقاف جميع الوظائف المفعّلة وإزالة القائمة.",
+			["Active functions"] = "الوظائف المفعّلة",
+			["No functions are enabled."] = "لا توجد وظائف مفعّلة.",
+			["Yes"] = "نعم",
+			["No"] = "لا",
+			["All functions turned off"] = "تم إيقاف جميع الوظائف",
+			["See you soon!"] = "إلى اللقاء!",
+			["Choose your language"] = "اختر لغتك",
+			["Search languages…"] = "ابحث عن لغة…",
+			["System language"] = "لغة النظام",
+			["Built-in translation"] = "ترجمة مدمجة",
+			["No languages found"] = "لم يتم العثور على لغات",
+			["Toggle"] = "تبديل",
+			["Hold"] = "ضغط مطوّل",
+			["Always"] = "دائمًا",
+			["Press a key…"] = "اضغط على مفتاح…",
+			["BINDS"] = "الاختصارات",
+			["Click again to confirm"] = "انقر مرة أخرى للتأكيد",
+			["Select…"] = "اختر…",
+			["Search…"] = "بحث…",
+			["Enter text…"] = "أدخل النص…",
+			["Rainbow mode"] = "وضع قوس قزح",
+			["Configurations"] = "الإعدادات المحفوظة",
+			["Config name"] = "اسم الإعداد",
+			["Save"] = "حفظ",
+			["Load"] = "تحميل",
+			["Delete"] = "حذف",
+			["Autoload"] = "تحميل تلقائي",
+			["Turned off: %d"] = "تم الإيقاف: %d",
+		},
+		["hi"] = {
+			["Search settings…"] = "सेटिंग्स खोजें…",
+			["Nothing found"] = "कुछ नहीं मिला",
+			["Minimize to the avatar"] = "अवतार में छोटा करें",
+			["Close and turn everything off"] = "बंद करें और सब कुछ बंद करें",
+			["Language"] = "भाषा",
+			["Settings"] = "सेटिंग्स",
+			["Appearance"] = "रूप-रंग",
+			["Theme"] = "थीम",
+			["Accent color"] = "एक्सेंट रंग",
+			["Interface scale"] = "इंटरफ़ेस का आकार",
+			["Animation speed"] = "एनिमेशन की गति",
+			["Interface"] = "इंटरफ़ेस",
+			["Menu key"] = "मेनू कुंजी",
+			["Notifications"] = "सूचनाएँ",
+			["Watermark"] = "वॉटरमार्क",
+			["About"] = "परिचय",
+			["Close %s"] = "%s बंद करें",
+			["Choose language…"] = "भाषा चुनें…",
+			["Online translation"] = "ऑनलाइन अनुवाद",
+			["Close %s?"] = "%s बंद करें?",
+			["All enabled functions will be turned off and the menu will be unloaded."] = "सभी चालू फ़ंक्शन बंद कर दिए जाएँगे और मेनू हटा दिया जाएगा।",
+			["Active functions"] = "सक्रिय फ़ंक्शन",
+			["No functions are enabled."] = "कोई फ़ंक्शन चालू नहीं है।",
+			["Yes"] = "हाँ",
+			["No"] = "नहीं",
+			["All functions turned off"] = "सभी फ़ंक्शन बंद हो गए",
+			["See you soon!"] = "फिर मिलेंगे!",
+			["Choose your language"] = "अपनी भाषा चुनें",
+			["Search languages…"] = "भाषा खोजें…",
+			["System language"] = "सिस्टम भाषा",
+			["Built-in translation"] = "अंतर्निहित अनुवाद",
+			["No languages found"] = "कोई भाषा नहीं मिली",
+			["Toggle"] = "टॉगल",
+			["Hold"] = "दबाए रखें",
+			["Always"] = "हमेशा",
+			["Press a key…"] = "कोई कुंजी दबाएँ…",
+			["BINDS"] = "की-बाइंड",
+			["Click again to confirm"] = "पुष्टि के लिए फिर क्लिक करें",
+			["Select…"] = "चुनें…",
+			["Search…"] = "खोजें…",
+			["Enter text…"] = "टेक्स्ट लिखें…",
+			["Rainbow mode"] = "इंद्रधनुष मोड",
+			["Configurations"] = "कॉन्फ़िगरेशन",
+			["Config name"] = "कॉन्फ़िग का नाम",
+			["Save"] = "सहेजें",
+			["Load"] = "लोड करें",
+			["Delete"] = "हटाएँ",
+			["Autoload"] = "ऑटो-लोड",
+			["Turned off: %d"] = "बंद किए गए: %d",
+		},
+	},
+}
+
+
+--------------------------------------------------------------------------------
+--  ПЕРЕВОДЧИК: все языки мира, встроенные словари, онлайн-перевод
+--------------------------------------------------------------------------------
+-- Ключи словарей — английские фразы. Любая подпись, переданная в компоненты
+-- (Name, Description, Placeholder, Title, Content…), проходит через Lang:
+--   1) встроенный словарь выбранного языка;
+--   2) кэш машинного перевода (хранится на диске, если доступны файлы);
+--   3) онлайн-перевод (нужен HTTP: экзекьютор с game:HttpGet / request);
+--   4) исходный текст.
+-- При смене языка все привязанные подписи перепереводятся на лету.
+
+Lang.Code = "en"
+Lang.Source = "auto" -- язык ваших собственных подписей ("auto" — определять автоматически)
+Lang.Online = true -- разрешён машинный перевод
+Lang.Languages = {}
+Lang.ByCode = {}
+Lang.Strings = LangData.Strings
+Lang.Cache = {}
+Lang.Changed = Signal.new()
+Lang.Stats = { Requests = 0, Translated = 0, Failed = 0 }
+Lang._bound = setmetatable({}, { __mode = "k" })
+Lang._queue = {}
+Lang._queued = {}
+Lang._loaded = {}
+Lang._dirty = {}
+
+-- языки, которые умеет переводить онлайн-сервис
+local MT_CODES = {}
+for code in string.gmatch(
+	"af sq am ar hy az eu be bn bs bg ca ceb zh zh-TW co hr cs da nl en eo et fi fr fy gl ka de el gu ht ha haw he hi hmn hu is ig id ga it ja jv kn kk km rw ko ku ky lo la lv lt lb mk mg ms ml mt mi mr mn my ne no ny or ps fa pl pt pa ro ru sm gd sr st sn sd si sk sl so es su sw sv tl tg ta tt te th tr tk uk ur ug uz vi cy xh yi yo zu fil nb nn",
+	"%S+"
+) do
+	MT_CODES[code] = true
+end
+
+local GOOGLE_CODE = { zh = "zh-CN", ["zh-TW"] = "zh-TW", he = "iw", fil = "tl", nb = "no", nn = "no" }
+
+local CYRILLIC_TARGET = {}
+for code in string.gmatch("ru uk be bg sr mk kk ky tg mn tt ba cv ce os", "%S+") do
+	CYRILLIC_TARGET[code] = true
+end
+
+--------------------------------------------------------------------------------
+--  Список языков
+--------------------------------------------------------------------------------
+
+do
+	local list = {}
+	for _, item in ipairs(LangData.Languages) do
+		table.insert(list, {
+			Code = item[1],
+			Name = item[2],
+			Native = item[3],
+			RTL = item[4] == "r",
+			MT = MT_CODES[item[1]] == true,
+			Bundled = item[1] == "en" or LangData.Strings[item[1]] ~= nil,
+		})
+	end
+	-- сначала языки со встроенным переводом, затем остальные по алфавиту
+	table.sort(list, function(a, b)
+		if a.Bundled ~= b.Bundled then
+			return a.Bundled
+		end
+		return a.Name < b.Name
+	end)
+	for index, record in ipairs(list) do
+		record.Index = index
+		Lang.Languages[index] = record
+		Lang.ByCode[Util.Lower(record.Code)] = record
+	end
+end
+
+function Lang.Find(code)
+	if type(code) ~= "string" then
+		return nil
+	end
+	return Lang.ByCode[Util.Lower(code)]
+end
+
+function Lang.Current()
+	return Lang.ByCode[Util.Lower(Lang.Code)] or Lang.ByCode.en
+end
+
+--- «Русский» или «Deutsch (German)» — для подписей в интерфейсе.
+function Lang.Describe(record)
+	record = record or Lang.Current()
+	if record.Native == record.Name then
+		return record.Name
+	end
+	return record.Native .. " (" .. record.Name .. ")"
+end
+
+function Lang.IsRTL()
+	local record = Lang.Current()
+	return record and record.RTL or false
+end
+
+--- Определяет язык по локали Roblox / системы: "ru-ru" → "ru", "zh-tw" → "zh-TW".
+function Lang.Detect()
+	local id
+	pcall(function()
+		id = Services.LocalizationService.RobloxLocaleId
+	end)
+	if type(id) ~= "string" or id == "" then
+		pcall(function()
+			id = Services.Players.LocalPlayer.LocaleId
+		end)
+	end
+	if type(id) ~= "string" or id == "" then
+		pcall(function()
+			id = Services.LocalizationService.SystemLocaleId
+		end)
+	end
+	id = Util.Lower((tostring(id or "en"):gsub("_", "-")))
+	if id:find("^zh") and (id:find("tw") or id:find("hk") or id:find("hant")) then
+		return "zh-TW"
+	end
+	if Lang.ByCode[id] then
+		return Lang.ByCode[id].Code
+	end
+	local prefix = id:match("^(%a+)")
+	if prefix and Lang.ByCode[prefix] then
+		return Lang.ByCode[prefix].Code
+	end
+	return "en"
+end
+
+--- Поиск по коду, английскому и родному названию. Возвращает { { Record, Score } } по релевантности.
+function Lang.Search(query)
+	query = Util.Lower(Util.Trim(query or ""))
+	local result = {}
+	for _, record in ipairs(Lang.Languages) do
+		local score = 99
+		if query == "" then
+			score = 50
+		else
+			local code, name, native = Util.Lower(record.Code), Util.Lower(record.Name), Util.Lower(record.Native)
+			if code == query then
+				score = 0
+			elseif name:sub(1, #query) == query or native:sub(1, #query) == query then
+				score = 1
+			elseif name:find(query, 1, true) or native:find(query, 1, true) then
+				score = 2
+			elseif code:find(query, 1, true) then
+				score = 3
+			end
+		end
+		if score < 99 then
+			table.insert(result, { Record = record, Score = score })
+		end
+	end
+	table.sort(result, function(a, b)
+		if a.Score ~= b.Score then
+			return a.Score < b.Score
+		end
+		return a.Record.Index < b.Record.Index
+	end)
+	return result
+end
+
+--------------------------------------------------------------------------------
+--  HTTP (для онлайн-перевода)
+--------------------------------------------------------------------------------
+
+function Env.CanHttp()
+	if Env._canHttp ~= nil then
+		return Env._canHttp
+	end
+	local ok = pcall(function()
+		local method = game.HttpGet
+		assert(method ~= nil)
+	end)
+	if not ok then
+		ok = (syn and syn.request) or request or http_request or (http and http.request) or (fluxus and fluxus.request)
+		ok = ok and true or false
+	end
+	Env._canHttp = ok
+	return ok
+end
+
+function Env.HttpGet(url)
+	local ok, body = pcall(function()
+		return game:HttpGet(url)
+	end)
+	if ok and type(body) == "string" and body ~= "" then
+		return body
+	end
+	local send = (syn and syn.request) or request or http_request or (http and http.request) or (fluxus and fluxus.request)
+	if send then
+		local sent, response = pcall(send, { Url = url, Method = "GET" })
+		if sent and type(response) == "table" and type(response.Body) == "string" and response.Success ~= false then
+			return response.Body
+		end
+	end
+	return nil
+end
+
+local function urlEncode(text)
+	local ok, encoded = pcall(function()
+		return Services.HttpService:UrlEncode(text)
+	end)
+	if ok and encoded then
+		return encoded
+	end
+	return (
+		text:gsub("[^%w%-_%.~]", function(char)
+			return string.format("%%%02X", string.byte(char))
+		end)
+	)
+end
+
+--------------------------------------------------------------------------------
+--  Машинный перевод: очередь → пачки → кэш
+--------------------------------------------------------------------------------
+
+function Lang.CanMachine()
+	local record = Lang.Current()
+	return Lang.Online and record ~= nil and record.MT and Env.CanHttp()
+end
+
+local function wantsMachine(code, text)
+	local record = Lang.ByCode[Util.Lower(code)]
+	if not record or not record.MT or not Lang.Online or not Env.CanHttp() then
+		return false
+	end
+	if not text:find("%a") and not text:find("[\128-\255]") then
+		return false
+	end
+	if code == "en" and not text:find("[\128-\255]") then
+		return false
+	end
+	if CYRILLIC_TARGET[code] and text:find("[\208\209]") then
+		return false
+	end
+	return true
+end
+
+local function parseResponse(body)
+	local ok, decoded = pcall(function()
+		return Services.HttpService:JSONDecode(body)
+	end)
+	if not ok or type(decoded) ~= "table" or type(decoded[1]) ~= "table" then
+		return nil
+	end
+	local parts = {}
+	for _, segment in ipairs(decoded[1]) do
+		if type(segment) == "table" and type(segment[1]) == "string" then
+			table.insert(parts, segment[1])
+		end
+	end
+	if #parts == 0 then
+		return nil
+	end
+	return table.concat(parts)
+end
+
+local function requestTranslation(code, text)
+	Lang.Stats.Requests = Lang.Stats.Requests + 1
+	local url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl="
+		.. Lang.Source
+		.. "&tl="
+		.. (GOOGLE_CODE[code] or code)
+		.. "&dt=t&q="
+		.. urlEncode(text)
+	local body = Env.HttpGet(url)
+	if not body then
+		return nil
+	end
+	return parseResponse(body)
+end
+
+local function store(code, source, translated)
+	local cache = Lang.Cache[code]
+	if not cache then
+		cache = {}
+		Lang.Cache[code] = cache
+	end
+	cache[source] = translated
+	Lang._dirty[code] = true
+	Lang.Stats.Translated = Lang.Stats.Translated + 1
+end
+
+local function translateBatch(code, batch)
+	if #batch == 1 then
+		local translated = requestTranslation(code, batch[1].text)
+		if translated then
+			store(code, batch[1].text, translated)
+			return true
+		end
+		Lang.Stats.Failed = Lang.Stats.Failed + 1
+		store(code, batch[1].text, batch[1].text) -- не пытаемся снова
+		return false
+	end
+	local texts = {}
+	for index, item in ipairs(batch) do
+		texts[index] = item.text
+	end
+	local translated = requestTranslation(code, table.concat(texts, "\n"))
+	local lines = {}
+	if translated then
+		for line in (translated .. "\n"):gmatch("(.-)\n") do
+			table.insert(lines, line)
+		end
+	end
+	if translated and #lines == #batch then
+		for index, item in ipairs(batch) do
+			store(code, item.text, lines[index])
+		end
+		return true
+	end
+	-- пачка «склеилась» — переводим по одной
+	local any = false
+	for _, item in ipairs(batch) do
+		if translateBatch(code, { item }) then
+			any = true
+		end
+	end
+	return any
+end
+
+local function persistCache(code)
+	if not Env.HasFiles() or not Lang._dirty[code] then
+		return
+	end
+	Lang._dirty[code] = nil
+	pcall(function()
+		if not isfolder(Doca.Config and Doca.Config.Folder or "Doca") then
+			makefolder(Doca.Config and Doca.Config.Folder or "Doca")
+		end
+		writefile(
+			(Doca.Config and Doca.Config.Folder or "Doca") .. "/lang_" .. code .. ".json",
+			Services.HttpService:JSONEncode(Lang.Cache[code] or {})
+		)
+	end)
+end
+
+function Lang._LoadCache(code)
+	if Lang._loaded[code] or not Env.HasFiles() then
+		Lang._loaded[code] = true
+		return
+	end
+	Lang._loaded[code] = true
+	pcall(function()
+		local path = (Doca.Config and Doca.Config.Folder or "Doca") .. "/lang_" .. code .. ".json"
+		if isfile(path) then
+			local data = Services.HttpService:JSONDecode(readfile(path))
+			if type(data) == "table" then
+				Lang.Cache[code] = Lang.Cache[code] or {}
+				for source, translated in pairs(data) do
+					Lang.Cache[code][source] = translated
+				end
+			end
+		end
+	end)
+end
+
+function Lang.ClearCache()
+	Lang.Cache = {}
+	Lang._queue = {}
+	Lang._queued = {}
+	Lang._loaded = {}
+	if Env.HasFiles() and listfiles and delfile then
+		pcall(function()
+			for _, path in ipairs(listfiles(Doca.Config and Doca.Config.Folder or "Doca")) do
+				if tostring(path):match("lang_[%w%-]+%.json$") then
+					delfile(path)
+				end
+			end
+		end)
+	end
+	Lang.Refresh()
+end
+
+function Lang._Kick()
+	if Lang._busy or Lang._stopped then
+		return
+	end
+	Lang._busy = true
+	task.spawn(function()
+		task.wait(0.15) -- копим пачку
+		while #Lang._queue > 0 and not Lang._stopped do
+			local first = Lang._queue[1]
+			local code = first.code
+			local batch, rest, size = {}, {}, 0
+			if first.text:find("\n") then
+				batch = { first }
+				for index = 2, #Lang._queue do
+					table.insert(rest, Lang._queue[index])
+				end
+			else
+				for _, item in ipairs(Lang._queue) do
+					if item.code == code and #batch < 25 and size + #item.text < 1600 and not item.text:find("\n") then
+						table.insert(batch, item)
+						size = size + #item.text + 1
+					else
+						table.insert(rest, item)
+					end
+				end
+			end
+			Lang._queue = rest
+			translateBatch(code, batch)
+			for _, item in ipairs(batch) do
+				if Lang._queued[code] then
+					Lang._queued[code][item.text] = nil
+				end
+			end
+			persistCache(code)
+			if code == Lang.Code then
+				Lang.Refresh()
+				Lang.Changed:Fire(Lang.Code, true)
+			end
+			task.wait(0.25)
+		end
+		Lang._busy = false
+	end)
+end
+
+function Lang._Enqueue(code, text)
+	local queued = Lang._queued[code]
+	if not queued then
+		queued = {}
+		Lang._queued[code] = queued
+	end
+	if queued[text] then
+		return
+	end
+	queued[text] = true
+	table.insert(Lang._queue, { code = code, text = text })
+	Lang._Kick()
+end
+
+function Lang.Stop()
+	Lang._stopped = true
+end
+
+--------------------------------------------------------------------------------
+--  Перевод строк и привязка подписей
+--------------------------------------------------------------------------------
+
+--- Перевод строки на текущий язык (мгновенно; недостающее подтянется онлайн).
+function Lang.T(text)
+	if type(text) ~= "string" or text == "" then
+		return text
+	end
+	local code = Lang.Code
+	local dictionary = Lang.Strings[code]
+	if dictionary and dictionary[text] then
+		return dictionary[text]
+	end
+	local cache = Lang.Cache[code]
+	if cache and cache[text] then
+		return cache[text]
+	end
+	if wantsMachine(code, text) then
+		Lang._Enqueue(code, text)
+	end
+	return text
+end
+
+--- Перевод шаблона и подстановка значений: Lang.Fmt("%d selected", 3).
+function Lang.Fmt(template, ...)
+	local ok, result = pcall(string.format, Lang.T(template), ...)
+	if ok then
+		return result
+	end
+	ok, result = pcall(string.format, template, ...)
+	return ok and result or template
+end
+
+local function applyEntry(instance, property, entry)
+	local text = Lang.T(entry.Source)
+	if entry.Transform then
+		text = entry.Transform(text)
+	end
+	pcall(function()
+		instance[property] = text
+	end)
+end
+
+--- Привязывает свойство инстанса к фразе: при смене языка оно обновится само.
+function Lang.Bind(instance, property, source, transform)
+	if source == nil then
+		return nil
+	end
+	local entries = Lang._bound[instance]
+	if not entries then
+		entries = {}
+		Lang._bound[instance] = entries
+	end
+	local entry = { Source = tostring(source), Transform = transform }
+	entries[property or "Text"] = entry
+	applyEntry(instance, property or "Text", entry)
+	return entry
+end
+
+function Lang.Unbind(instance, property)
+	local entries = Lang._bound[instance]
+	if entries then
+		if property then
+			entries[property] = nil
+		else
+			Lang._bound[instance] = nil
+		end
+	end
+end
+
+function Lang.Refresh()
+	for instance, entries in pairs(Lang._bound) do
+		for property, entry in pairs(entries) do
+			applyEntry(instance, property, entry)
+		end
+	end
+end
+
+--- Переключает язык интерфейса. Возвращает true, если язык найден.
+function Lang.Set(code, silent)
+	local record = Lang.Find(code)
+	if not record then
+		return false
+	end
+	Lang.Code = record.Code
+	Lang._LoadCache(record.Code)
+	Lang.Refresh()
+	if not silent then
+		Lang.Changed:Fire(record.Code, false)
+		if Doca._SaveSettings then
+			Doca._SaveSettings()
+		end
+	end
+	return true
+end
+
+--- Выбирает стартовый язык: сохранённый → язык Roblox → English.
+function Lang.Init()
+	if Lang._inited then
+		return
+	end
+	Lang._inited = true
+	local saved = Doca.Settings and Doca.Settings.Language
+	local code = saved and Lang.Find(saved) and Lang.Find(saved).Code or Lang.Detect()
+	Lang.Set(code, true)
+end
+
+Doca.Lang = Lang
+
+--- Текст для поиска по компоненту: оригинал + перевод, в нижнем регистре.
+function Util.SearchText(name, description)
+	local parts = {}
+	for _, text in ipairs({ name or "", description or "" }) do
+		if text ~= "" then
+			table.insert(parts, text)
+			local translated = Lang.T(text)
+			if translated ~= text then
+				table.insert(parts, translated)
+			end
+		end
+	end
+	return Util.Lower(table.concat(parts, " "))
+end
+
 
 --------------------------------------------------------------------------------
 --  КОРНЕВОЙ GUI, СЛОИ, МАСШТАБ
 --------------------------------------------------------------------------------
 
-Nox.ScaleChanged = Signal.new()
-Nox.OnUnload = Signal.new()
+Doca.ScaleChanged = Signal.new()
+Doca.OnUnload = Signal.new()
 
-function Nox._Init()
-	if Nox._initialized then
+function Doca._Init()
+	if Doca._initialized then
 		return
 	end
-	Nox._initialized = true
+	Doca._initialized = true
 	Input.Init()
-	Nox.Maid:Give(Services.RunService.RenderStepped:Connect(function(dt)
+	Doca.Maid:Give(Services.RunService.RenderStepped:Connect(function(dt)
 		local now = os.clock()
 		local index = 1
 		while index <= #Loops do
@@ -1025,7 +2600,7 @@ function Nox._Init()
 				local ok, err = pcall(entry.fn, dt, now)
 				if not ok then
 					entry.dead = true
-					warn("[NOX] цикл остановлен из-за ошибки: " .. tostring(err))
+					warn("[Doca] loop stopped because of an error: " .. tostring(err))
 				end
 				index = index + 1
 			end
@@ -1033,46 +2608,46 @@ function Nox._Init()
 	end))
 end
 
-function Nox.GetScreen()
-	local size = Nox.Gui and Nox.Gui.AbsoluteSize or Vector2.new(1280, 720)
-	return Vector2.new(size.X / Nox.Scale, size.Y / Nox.Scale)
+function Doca.GetScreen()
+	local size = Doca.Gui and Doca.Gui.AbsoluteSize or Vector2.new(1280, 720)
+	return Vector2.new(size.X / Doca.Scale, size.Y / Doca.Scale)
 end
 
-function Nox._UpdateScale()
-	if not Nox.Gui then
+function Doca._UpdateScale()
+	if not Doca.Gui then
 		return
 	end
-	local viewport = Nox.Gui.AbsoluteSize
-	local scale = Nox.UserScale
-	if Nox.AutoScale and viewport.X > 0 and viewport.Y > 0 then
-		local window = Nox.Windows[1]
+	local viewport = Doca.Gui.AbsoluteSize
+	local scale = Doca.UserScale
+	if Doca.AutoScale and viewport.X > 0 and viewport.Y > 0 then
+		local window = Doca.Windows[1]
 		local width = window and window.Width or 740
 		local height = window and window.Height or 480
 		local fit = math.min(viewport.X / (width + 32), viewport.Y / (height + 32), 1)
 		scale = scale * Util.Clamp(fit, 0.5, 1)
 	end
 	scale = Util.Clamp(scale, 0.4, 2)
-	Nox.Scale = scale
-	if Nox._rootScale then
-		Nox._rootScale.Scale = scale
-		Nox.Root.Size = UDim2.fromScale(1 / scale, 1 / scale)
+	Doca.Scale = scale
+	if Doca._rootScale then
+		Doca._rootScale.Scale = scale
+		Doca.Root.Size = UDim2.fromScale(1 / scale, 1 / scale)
 	end
-	Nox.ScaleChanged:Fire(scale)
+	Doca.ScaleChanged:Fire(scale)
 end
 
-function Nox.SetUserScale(value)
-	Nox.UserScale = Util.Clamp(value, 0.6, 1.6)
-	Nox._UpdateScale()
+function Doca.SetUserScale(value)
+	Doca.UserScale = Util.Clamp(value, 0.6, 1.6)
+	Doca._UpdateScale()
 end
 
-function Nox._EnsureGui()
-	if Nox.Gui then
-		return Nox.Gui
+function Doca._EnsureGui()
+	if Doca.Gui then
+		return Doca.Gui
 	end
-	Nox._Init()
+	Doca._Init()
 
 	local gui = Util.New("ScreenGui", {
-		Name = "NOX",
+		Name = "Doca",
 		ResetOnSpawn = false,
 		IgnoreGuiInset = true,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
@@ -1080,7 +2655,7 @@ function Nox._EnsureGui()
 	})
 	Env.Protect(gui)
 	gui.Parent = Env.GetGuiParent()
-	Nox.Gui = gui
+	Doca.Gui = gui
 
 	local root = Util.New("Frame", {
 		Name = "Root",
@@ -1089,13 +2664,13 @@ function Nox._EnsureGui()
 		Size = UDim2.fromScale(1, 1),
 		Parent = gui,
 	})
-	Nox._rootScale = Util.New("UIScale", { Scale = 1, Parent = root })
-	Nox.Root = root
+	Doca._rootScale = Util.New("UIScale", { Scale = 1, Parent = root })
+	Doca.Root = root
 
-	Nox.Layers = {}
+	Doca.Layers = {}
 	local names = { "Backdrop", "Windows", "Launchers", "Popups", "Dialogs", "Notifications", "Tooltips" }
 	for index, name in ipairs(names) do
-		Nox.Layers[name] = Util.New("Frame", {
+		Doca.Layers[name] = Util.New("Frame", {
 			Name = name,
 			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
@@ -1105,8 +2680,8 @@ function Nox._EnsureGui()
 		})
 	end
 
-	Nox.Maid:Give(gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(Nox._UpdateScale))
-	Nox._UpdateScale()
+	Doca.Maid:Give(gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(Doca._UpdateScale))
+	Doca._UpdateScale()
 	return gui
 end
 
@@ -1114,19 +2689,19 @@ end
 --  БЛЮР ФОНА
 --------------------------------------------------------------------------------
 
-function Nox.SetBlur(enabled, size)
+function Doca.SetBlur(enabled, size)
 	local lighting = Services.Lighting
 	if not lighting then
 		return
 	end
-	if not Nox._blur then
+	if not Doca._blur then
 		if not enabled then
 			return
 		end
-		Nox._blur = Util.New("BlurEffect", { Name = "NOXBlur", Size = 0, Enabled = true, Parent = lighting })
-		Nox.Maid:Give(Nox._blur)
+		Doca._blur = Util.New("BlurEffect", { Name = "DocaBlur", Size = 0, Enabled = true, Parent = lighting })
+		Doca.Maid:Give(Doca._blur)
 	end
-	Util.Tween(Nox._blur, { Size = enabled and (size or 14) or 0 }, 0.4, Enum.EasingStyle.Quad)
+	Util.Tween(Doca._blur, { Size = enabled and (size or 14) or 0 }, 0.4, Enum.EasingStyle.Quad)
 end
 
 --------------------------------------------------------------------------------
@@ -1149,7 +2724,7 @@ function Overlay._EnsureTip()
 		Size = UDim2.fromOffset(0, 0),
 		Visible = false,
 		ZIndex = 5,
-		Parent = Nox.Layers.Tooltips,
+		Parent = Doca.Layers.Tooltips,
 	})
 	Util.Corner(frame, 8)
 	Util.Stroke(frame, Color3.new(1, 1, 1), 1, 0.86)
@@ -1175,7 +2750,7 @@ function Overlay._EnsureTip()
 end
 
 function Overlay.ShowTip(text)
-	if not Nox.Layers or text == nil or text == "" then
+	if not Doca.Layers or text == nil or text == "" then
 		return
 	end
 	local tip = Overlay._EnsureTip()
@@ -1185,9 +2760,9 @@ function Overlay.ShowTip(text)
 		Overlay._tipStop()
 	end
 	local function follow()
-		local mouse = Util.MouseLocation() / Nox.Scale
-		local size = tip.Frame.AbsoluteSize / Nox.Scale
-		local screen = Nox.GetScreen()
+		local mouse = Util.MouseLocation() / Doca.Scale
+		local size = tip.Frame.AbsoluteSize / Doca.Scale
+		local screen = Doca.GetScreen()
 		local x = Util.Clamp(mouse.X + 14, 6, math.max(6, screen.X - size.X - 6))
 		local y = mouse.Y + 20
 		if y + size.Y > screen.Y - 6 then
@@ -1222,7 +2797,7 @@ function Overlay.Tooltip(target, source)
 		local mine = token
 		task.delay(0.45, function()
 			if hovering and token == mine then
-				Overlay.ShowTip(type(source) == "function" and source() or source)
+				Overlay.ShowTip(type(source) == "function" and source() or Lang.T(source))
 			end
 		end)
 	end)
@@ -1248,10 +2823,10 @@ function Overlay.Popup(config)
 	Overlay.CloseCurrent(true)
 	Overlay.HideTip()
 	local anchor = config.Anchor
-	local layer = Nox.Layers.Popups
+	local layer = Doca.Layers.Popups
 	local blocker = Util.Hit(layer, { Name = "Blocker", ZIndex = 1 })
 
-	local width = config.Width or math.max(anchor.AbsoluteSize.X / Nox.Scale, config.MinWidth or 120)
+	local width = config.Width or math.max(anchor.AbsoluteSize.X / Doca.Scale, config.MinWidth or 120)
 	local height = config.Height or 160
 	local frame = Util.New("CanvasGroup", {
 		Name = "Popup",
@@ -1277,14 +2852,14 @@ function Overlay.Popup(config)
 	}
 
 	function popup:Reposition()
-		if not anchor or not anchor.Parent or not anchor:IsDescendantOf(Nox.Gui) then
+		if not anchor or not anchor.Parent or not anchor:IsDescendantOf(Doca.Gui) then
 			self:Close(true)
 			return
 		end
-		local scale = Nox.Scale
+		local scale = Doca.Scale
 		local abs, size = anchor.AbsolutePosition, anchor.AbsoluteSize
 		local x, y, w, h = abs.X / scale, abs.Y / scale, size.X / scale, size.Y / scale
-		local screen = Nox.GetScreen()
+		local screen = Doca.GetScreen()
 		local px = (config.Align == "Right") and (x + w - self.Width) or x
 		px = Util.Clamp(px, 8, math.max(8, screen.X - self.Width - 8))
 		local gap = config.Gap or 6
@@ -1366,7 +2941,7 @@ function Overlay._EnsureStack()
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		Size = UDim2.new(0, 330, 1, -36),
-		Parent = Nox.Layers.Notifications,
+		Parent = Doca.Layers.Notifications,
 	})
 	Overlay._stack = stack
 	Overlay._stackLayout = Util.List(stack, 10)
@@ -1379,7 +2954,7 @@ function Overlay.LayoutStack()
 	if not stack then
 		return
 	end
-	local position = Nox.NotifyPosition or "BottomRight"
+	local position = Doca.NotifyPosition or "BottomRight"
 	local right = string.find(position, "Right") ~= nil
 	local bottom = string.find(position, "Bottom") ~= nil
 	stack.AnchorPoint = Vector2.new(right and 1 or 0, bottom and 1 or 0)
@@ -1388,22 +2963,23 @@ function Overlay.LayoutStack()
 	Overlay._stackLayout.VerticalAlignment = bottom and Enum.VerticalAlignment.Bottom or Enum.VerticalAlignment.Top
 end
 
-function Nox.SetNotifyPosition(position)
-	Nox.NotifyPosition = position
+function Doca.SetNotifyPosition(position)
+	Doca.NotifyPosition = position
 	Overlay.LayoutStack()
 end
 
 function Overlay.Notify(cfg)
-	if not Nox.Gui then
-		Nox._EnsureGui()
+	if not Doca.Gui then
+		Doca._EnsureGui()
 	end
 	if type(cfg) == "string" then
 		cfg = { Content = cfg }
 	end
 	cfg = cfg or {}
+	local translate = cfg.Translate ~= false
 	local stack = Overlay._EnsureStack()
 	local colors = Theme.Colors
-	local kind = string.lower(cfg.Type or "info")
+	local kind = Util.Lower(cfg.Type or "info")
 	local tint = ({
 		info = colors.Accent,
 		success = colors.Success,
@@ -1415,7 +2991,7 @@ function Overlay.Notify(cfg)
 	if duration == nil then
 		duration = 4.5
 	end
-	local fromRight = string.find(Nox.NotifyPosition or "BottomRight", "Right") ~= nil
+	local fromRight = string.find(Doca.NotifyPosition or "BottomRight", "Right") ~= nil
 	local slide = fromRight and 360 or -360
 
 	Overlay._noteOrder = Overlay._noteOrder + 1
@@ -1460,6 +3036,8 @@ function Overlay.Notify(cfg)
 		Parent = card,
 	})
 	Util.Corner(icon, UDim.new(1, 0))
+	local iconScale = Util.New("UIScale", { Scale = 0.01, Parent = icon })
+	Util.Tween(iconScale, { Scale = 1 }, 0.6, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0.15)
 	Util.Text({
 		Size = UDim2.fromScale(1, 1),
 		Font = Enum.Font.GothamBold,
@@ -1485,7 +3063,8 @@ function Overlay.Notify(cfg)
 		Name = "Title",
 		Size = UDim2.new(1, 0, 0, 16),
 		Font = Enum.Font.GothamBold,
-		Text = cfg.Title or "NOX",
+		Text = cfg.Title or "Doca V2",
+		L = translate and (cfg.Title or "Doca V2") or nil,
 		TextColor3 = colors.Text,
 		TextSize = 13,
 		LayoutOrder = 1,
@@ -1498,6 +3077,7 @@ function Overlay.Notify(cfg)
 			Size = UDim2.new(1, 0, 0, 0),
 			Font = Enum.Font.Gotham,
 			Text = tostring(cfg.Content),
+			L = translate and tostring(cfg.Content) or nil,
 			TextColor3 = colors.TextDim,
 			TextSize = 12,
 			TextWrapped = true,
@@ -1555,7 +3135,7 @@ function Overlay.Notify(cfg)
 		task.delay(0.3, function()
 			if holder.Parent then
 				holder.AutomaticSize = Enum.AutomaticSize.None
-				holder.Size = UDim2.new(1, 0, 0, holder.AbsoluteSize.Y / math.max(Nox.Scale, 0.01))
+				holder.Size = UDim2.new(1, 0, 0, holder.AbsoluteSize.Y / math.max(Doca.Scale, 0.01))
 				Util.TweenThen(holder, { Size = UDim2.new(1, 0, 0, 0) }, 0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out, function()
 					holder:Destroy()
 				end)
@@ -1583,13 +3163,13 @@ function Overlay.Notify(cfg)
 		end)
 	end
 
-	while #Overlay._notes > (Nox.MaxNotifications or 5) do
+	while #Overlay._notes > (Doca.MaxNotifications or 5) do
 		Overlay._notes[1].Handle:Dismiss()
 	end
 	return handle
 end
 
-function Nox:Notify(cfg)
+function Doca:Notify(cfg)
 	return Overlay.Notify(cfg)
 end
 
@@ -1597,13 +3177,14 @@ end
 
 --- cfg: Title, Content, Buttons = { { Name, Style = "Primary"|"Secondary"|"Danger", Callback } }, Dismissable.
 function Overlay.Dialog(cfg)
-	if not Nox.Gui then
-		Nox._EnsureGui()
+	if not Doca.Gui then
+		Doca._EnsureGui()
 	end
 	cfg = cfg or {}
+	local translate = cfg.Translate ~= false
 	Overlay.CloseCurrent(true)
 	local colors = Theme.Colors
-	local layer = Nox.Layers.Dialogs
+	local layer = Doca.Layers.Dialogs
 	local dim = Util.New("TextButton", {
 		Name = "Dim",
 		AutoButtonColor = false,
@@ -1653,7 +3234,8 @@ function Overlay.Dialog(cfg)
 	local title = Util.Text({
 		Size = UDim2.new(1, 0, 0, 22),
 		Font = Enum.Font.GothamBold,
-		Text = cfg.Title or "NOX",
+		Text = cfg.Title or "Doca V2",
+		L = translate and (cfg.Title or "Doca V2") or nil,
 		TextColor3 = colors.Text,
 		TextSize = 17,
 		LayoutOrder = 1,
@@ -1667,6 +3249,7 @@ function Overlay.Dialog(cfg)
 			Size = UDim2.new(1, 0, 0, 0),
 			Font = Enum.Font.Gotham,
 			Text = tostring(cfg.Content),
+			L = translate and tostring(cfg.Content) or nil,
 			TextColor3 = colors.TextDim,
 			TextSize = 13,
 			TextWrapped = true,
@@ -1719,6 +3302,7 @@ function Overlay.Dialog(cfg)
 			LayoutOrder = index,
 			Size = UDim2.fromOffset(math.max(96, 40 + #tostring(spec.Name or "OK") * 7), 36),
 			Text = tostring(spec.Name or "OK"),
+			L = translate and tostring(spec.Name or "OK") or nil,
 			TextColor3 = style == "Secondary" and colors.Text or Color3.new(1, 1, 1),
 			TextSize = 13,
 			Parent = row,
@@ -1762,7 +3346,7 @@ function Overlay.Dialog(cfg)
 	return dialog
 end
 
-function Nox:Dialog(cfg)
+function Doca:Dialog(cfg)
 	return Overlay.Dialog(cfg)
 end
 
@@ -1770,13 +3354,13 @@ end
 --  WATERMARK
 --------------------------------------------------------------------------------
 
-function Nox:Watermark(cfg)
+function Doca:Watermark(cfg)
 	cfg = cfg or {}
-	Nox._EnsureGui()
-	if Nox._watermark then
-		Nox._watermark.Frame:Destroy()
-		if Nox._watermark.Stop then
-			Nox._watermark.Stop()
+	Doca._EnsureGui()
+	if Doca._watermark then
+		Doca._watermark.Frame:Destroy()
+		if Doca._watermark.Stop then
+			Doca._watermark.Stop()
 		end
 	end
 	local colors = Theme.Colors
@@ -1789,7 +3373,7 @@ function Nox:Watermark(cfg)
 		Position = cfg.Position or UDim2.fromOffset(16, 16),
 		Size = UDim2.fromOffset(0, 32),
 		Visible = cfg.Visible ~= false,
-		Parent = Nox.Layers.Launchers,
+		Parent = Doca.Layers.Launchers,
 	})
 	Util.Corner(frame, 10)
 	Util.Stroke(frame, Color3.new(1, 1, 1), 1, 0.88)
@@ -1812,7 +3396,7 @@ function Nox:Watermark(cfg)
 		Font = Enum.Font.GothamMedium,
 		LayoutOrder = 2,
 		Size = UDim2.fromOffset(0, 32),
-		Text = cfg.Text or "NOX",
+		Text = cfg.Text or "Doca V2",
 		TextColor3 = colors.Text,
 		TextSize = 12,
 		TextTruncate = Enum.TextTruncate.None,
@@ -1820,7 +3404,7 @@ function Nox:Watermark(cfg)
 	})
 	Theme.Bind(label, { TextColor3 = "Text" })
 
-	local object = { Frame = frame, Label = label, Prefix = cfg.Text or "NOX" }
+	local object = { Frame = frame, Label = label, Prefix = cfg.Text or "Doca V2" }
 	local frames, elapsed, fps = 0, 0, 60
 	object.Stop = Util.Loop(function(dt)
 		frames = frames + 1
@@ -1841,7 +3425,7 @@ function Nox:Watermark(cfg)
 	function object:SetText(text)
 		self.Prefix = tostring(text)
 	end
-	Nox._watermark = object
+	Doca._watermark = object
 	return object
 end
 
@@ -1849,10 +3433,10 @@ end
 --  СПИСОК БИНДОВ
 --------------------------------------------------------------------------------
 
-function Nox:KeybindList(cfg)
+function Doca:KeybindList(cfg)
 	cfg = cfg or {}
-	Nox._EnsureGui()
-	local list = Nox._keybindList
+	Doca._EnsureGui()
+	local list = Doca._keybindList
 	if list then
 		list.Frame.Visible = cfg.Visible ~= false
 		return list
@@ -1867,7 +3451,7 @@ function Nox:KeybindList(cfg)
 		Position = cfg.Position or UDim2.new(0, 16, 0.5, -60),
 		Size = UDim2.fromOffset(190, 0),
 		Visible = cfg.Visible ~= false,
-		Parent = Nox.Layers.Launchers,
+		Parent = Doca.Layers.Launchers,
 	})
 	Util.Corner(frame, 12)
 	Util.Stroke(frame, Color3.new(1, 1, 1), 1, 0.88)
@@ -1878,7 +3462,7 @@ function Nox:KeybindList(cfg)
 		Size = UDim2.new(1, 0, 0, 16),
 		Font = Enum.Font.GothamBold,
 		LayoutOrder = 0,
-		Text = "БИНДЫ",
+		L = "BINDS",
 		TextColor3 = colors.TextMuted,
 		TextSize = 10,
 		Parent = frame,
@@ -1893,7 +3477,7 @@ function Nox:KeybindList(cfg)
 		end
 		accumulator = 0
 		local entries = {}
-		for _, bind in ipairs(Nox.Keybinds) do
+		for _, bind in ipairs(Doca.Keybinds) do
 			if bind.Key and bind.Key ~= "None" and bind.ShowInList ~= false then
 				table.insert(entries, bind)
 			end
@@ -1946,7 +3530,7 @@ function Nox:KeybindList(cfg)
 	function list:SetVisible(state)
 		frame.Visible = state and true or false
 	end
-	Nox._keybindList = list
+	Doca._keybindList = list
 	return list
 end
 
@@ -1988,17 +3572,30 @@ end
 function ControlBase:SetName(text)
 	self.Name = tostring(text)
 	if self.TitleLabel then
-		self.TitleLabel.Text = self.Name
+		Lang.Bind(self.TitleLabel, "Text", self.Name)
 	end
-	self.SearchText = string.lower(self.Name .. " " .. (self.Description or ""))
+	self.SearchText = Util.SearchText(self.Name, self.Description)
+end
+
+--- Пересчитывает текст для поиска (исходный + переведённый) после смены языка.
+function ControlBase:_RefreshSearch()
+	self.SearchText = Util.SearchText(self.Name, self.Description)
+end
+
+--- Подписка на смену языка; отписывается вместе с компонентом.
+function ControlBase:_OnLang(callback)
+	local connection = Lang.Changed:Connect(callback)
+	self:_OnCleanup(function()
+		connection:Disconnect()
+	end)
 end
 
 function ControlBase:SetDescription(text)
 	self.Description = text and tostring(text) or nil
 	if self.DescriptionLabel then
-		self.DescriptionLabel.Text = self.Description or ""
+		Lang.Bind(self.DescriptionLabel, "Text", self.Description or "")
 	end
-	self.SearchText = string.lower((self.Name or "") .. " " .. (self.Description or ""))
+	self.SearchText = Util.SearchText(self.Name, self.Description)
 end
 
 function ControlBase:OnChanged(callback)
@@ -2023,8 +3620,8 @@ end
 function ControlBase:_RegisterFlag(value)
 	self.Value = value
 	if self.Flag then
-		Nox.Flags[self.Flag] = value
-		Nox.Options[self.Flag] = self
+		Doca.Flags[self.Flag] = value
+		Doca.Options[self.Flag] = self
 	end
 end
 
@@ -2032,7 +3629,7 @@ end
 function ControlBase:_Emit(value, silent)
 	self.Value = value
 	if self.Flag then
-		Nox.Flags[self.Flag] = value
+		Doca.Flags[self.Flag] = value
 	end
 	if not silent then
 		self.Changed:Fire(value)
@@ -2048,9 +3645,9 @@ function ControlBase:Destroy()
 	for _, cleanup in ipairs(self._cleanups) do
 		pcall(cleanup)
 	end
-	if self.Flag and Nox.Options[self.Flag] == self then
-		Nox.Options[self.Flag] = nil
-		Nox.Flags[self.Flag] = nil
+	if self.Flag and Doca.Options[self.Flag] == self then
+		Doca.Options[self.Flag] = nil
+		Doca.Flags[self.Flag] = nil
 	end
 	local container = self.Container
 	if container then
@@ -2117,7 +3714,7 @@ function Components.NewRow(container, cfg, opts)
 		NoSave = cfg.Save == false,
 		Disabled = false,
 		Changed = Signal.new(),
-		SearchText = string.lower(name .. " " .. (description or "")),
+		SearchText = Util.SearchText(name, description),
 		_visible = true,
 		_matched = true,
 		_callback = cfg.Callback,
@@ -2175,6 +3772,7 @@ function Components.NewRow(container, cfg, opts)
 			Position = top and UDim2.fromOffset(0, description and 9 or 11) or UDim2.new(0, 0, 0.5, description and -9 or 0),
 			Size = UDim2.new(1, 0, 0, 16),
 			Text = name,
+			L = (cfg.Translate ~= false and name ~= "") and name or nil,
 			TextColor3 = Theme.Colors.Text,
 			TextSize = 13,
 			Parent = info,
@@ -2190,6 +3788,7 @@ function Components.NewRow(container, cfg, opts)
 				Size = UDim2.new(1, 0, 0, 14),
 				Font = Enum.Font.Gotham,
 				Text = description,
+				L = cfg.Translate ~= false and description or nil,
 				TextColor3 = Theme.Colors.TextMuted,
 				TextSize = 11,
 				Parent = info,
@@ -2255,13 +3854,14 @@ function Components.Label(container, cfg)
 		Divider = cfg.Divider,
 	})
 	local text = tostring(cfg.Name or cfg.Text or "")
-	control.SearchText = string.lower(text)
+	control.SearchText = Util.SearchText(text)
 	local label = Util.Text({
 		Name = "Text",
 		Position = UDim2.fromOffset(14, 0),
 		Size = UDim2.new(1, -28, 1, 0),
 		Font = Enum.Font.Gotham,
 		Text = text,
+		L = cfg.Translate ~= false and text or nil,
 		TextColor3 = cfg.Color or Theme.Colors.TextDim,
 		TextSize = cfg.Size or 12,
 		TextWrapped = false,
@@ -2271,9 +3871,15 @@ function Components.Label(container, cfg)
 		Theme.Bind(label, { TextColor3 = "TextDim" })
 	end
 	control.TextLabel = label
-	function control:SetText(value)
-		label.Text = tostring(value)
-		self.SearchText = string.lower(label.Text)
+	function control:SetText(value, raw)
+		value = tostring(value)
+		if raw then
+			Lang.Unbind(label, "Text")
+			label.Text = value
+		else
+			Lang.Bind(label, "Text", value)
+		end
+		self.SearchText = Util.SearchText(value)
 	end
 	function control:SetColor(color)
 		label.TextColor3 = color
@@ -2310,6 +3916,7 @@ function Components.Paragraph(container, cfg)
 			Size = UDim2.new(1, 0, 0, 16),
 			Font = Enum.Font.GothamBold,
 			Text = tostring(cfg.Title or cfg.Name),
+			L = cfg.Translate ~= false and tostring(cfg.Title or cfg.Name) or nil,
 			TextColor3 = Theme.Colors.Text,
 			TextSize = 13,
 			LayoutOrder = 1,
@@ -2323,6 +3930,7 @@ function Components.Paragraph(container, cfg)
 		Size = UDim2.new(1, 0, 0, 0),
 		Font = Enum.Font.Gotham,
 		Text = tostring(cfg.Content or cfg.Text or ""),
+		L = cfg.Translate ~= false and tostring(cfg.Content or cfg.Text or "") or nil,
 		TextColor3 = Theme.Colors.TextDim,
 		TextSize = 12,
 		TextWrapped = true,
@@ -2332,13 +3940,13 @@ function Components.Paragraph(container, cfg)
 		Parent = body,
 	})
 	Theme.Bind(content, { TextColor3 = "TextDim" })
-	control.SearchText = string.lower(tostring(cfg.Title or cfg.Name or "") .. " " .. content.Text)
+	control.SearchText = Util.SearchText(tostring(cfg.Title or cfg.Name or ""), tostring(cfg.Content or cfg.Text or ""))
 	function control:SetContent(value)
-		content.Text = tostring(value)
+		Lang.Bind(content, "Text", tostring(value))
 	end
 	function control:SetTitle(value)
 		if titleLabel then
-			titleLabel.Text = tostring(value)
+			Lang.Bind(titleLabel, "Text", tostring(value))
 		end
 	end
 	return control
@@ -2365,6 +3973,8 @@ function Components.Divider(container, cfg)
 			Size = UDim2.fromOffset(0, 14),
 			Font = Enum.Font.GothamBold,
 			Text = string.upper(tostring(cfg.Name)),
+			L = tostring(cfg.Name),
+			LTransform = string.upper,
 			TextColor3 = Theme.Colors.TextMuted,
 			TextSize = 10,
 			TextTruncate = Enum.TextTruncate.None,
@@ -2420,7 +4030,7 @@ function Components.Alert(container, cfg)
 		Auto = true,
 		Divider = false,
 	})
-	local kind = string.lower(cfg.Type or "info")
+	local kind = Util.Lower(cfg.Type or "info")
 	local function tint()
 		local colors = Theme.Colors
 		return ({ info = colors.Info, success = colors.Success, warning = colors.Warning, error = colors.Danger })[kind]
@@ -2466,6 +4076,7 @@ function Components.Alert(container, cfg)
 			Size = UDim2.new(1, 0, 0, 16),
 			Font = Enum.Font.GothamBold,
 			Text = tostring(cfg.Title or cfg.Name),
+			L = cfg.Translate ~= false and tostring(cfg.Title or cfg.Name) or nil,
 			TextColor3 = Theme.Colors.Text,
 			TextSize = 12,
 			LayoutOrder = 1,
@@ -2478,6 +4089,7 @@ function Components.Alert(container, cfg)
 		Size = UDim2.new(1, 0, 0, 0),
 		Font = Enum.Font.Gotham,
 		Text = tostring(cfg.Content or cfg.Text or ""),
+		L = cfg.Translate ~= false and tostring(cfg.Content or cfg.Text or "") or nil,
 		TextColor3 = Theme.Colors.TextDim,
 		TextSize = 12,
 		TextWrapped = true,
@@ -2487,7 +4099,7 @@ function Components.Alert(container, cfg)
 		Parent = body,
 	})
 	Theme.Bind(content, { TextColor3 = "TextDim" })
-	control.SearchText = string.lower(tostring(cfg.Title or "") .. " " .. content.Text)
+	control.SearchText = Util.SearchText(tostring(cfg.Title or ""), tostring(cfg.Content or cfg.Text or ""))
 	control:_OnCleanup(Theme.Register(function()
 		local color = tint()
 		box.BackgroundColor3 = color
@@ -2495,7 +4107,7 @@ function Components.Alert(container, cfg)
 		icon.TextColor3 = color
 	end))
 	function control:SetContent(value)
-		content.Text = tostring(value)
+		Lang.Bind(content, "Text", tostring(value))
 	end
 	return control
 end
@@ -2531,11 +4143,16 @@ function Components._MakeButton(parent, spec, position, size)
 		Size = UDim2.fromScale(1, 1),
 		Parent = button,
 	})
+	local iconPrefix = spec.Icon and (Util.Icon(spec.Icon) .. "  ") or ""
 	local label = Util.Text({
 		Name = "Label",
 		Size = UDim2.fromScale(1, 1),
 		Font = Enum.Font.GothamBold,
-		Text = (spec.Icon and (Util.Icon(spec.Icon) .. "  ") or "") .. tostring(spec.Name or "Button"),
+		Text = iconPrefix .. tostring(spec.Name or "Button"),
+		L = spec.Translate ~= false and tostring(spec.Name or "Button") or nil,
+		LTransform = function(text)
+			return iconPrefix .. text
+		end,
 		TextSize = 13,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		ZIndex = 3,
@@ -2544,7 +4161,16 @@ function Components._MakeButton(parent, spec, position, size)
 	Util.Pad(label, 0, 10, 0, 10)
 
 	local object = { Button = button, Label = label, Clicked = Signal.new(), Loading = false, Style = style }
-	local baseText = label.Text
+	local sourceName = tostring(spec.Name or "Button")
+	local function restoreText()
+		if spec.Translate ~= false then
+			Lang.Bind(label, "Text", sourceName, function(text)
+				return iconPrefix .. text
+			end)
+		else
+			label.Text = iconPrefix .. sourceName
+		end
+	end
 
 	local function render()
 		local colors = Theme.Colors
@@ -2574,9 +4200,9 @@ function Components._MakeButton(parent, spec, position, size)
 	object.StopTheme = Theme.Register(render)
 
 	function object:SetText(text)
-		baseText = tostring(text)
+		sourceName = tostring(text)
 		if not self.Loading then
-			label.Text = baseText
+			restoreText()
 		end
 	end
 
@@ -2598,7 +4224,7 @@ function Components._MakeButton(parent, spec, position, size)
 				self._stopDots()
 				self._stopDots = nil
 			end
-			label.Text = baseText
+			restoreText()
 		end
 	end
 
@@ -2630,16 +4256,16 @@ function Components._MakeButton(parent, spec, position, size)
 		if spec.Confirm then
 			if os.clock() > confirmUntil then
 				confirmUntil = os.clock() + 2.5
-				label.Text = "Нажмите ещё раз"
+				Lang.Bind(label, "Text", "Click again to confirm")
 				task.delay(2.5, function()
 					if os.clock() >= confirmUntil and not object.Loading then
-						label.Text = baseText
+						restoreText()
 					end
 				end)
 				return
 			end
 			confirmUntil = 0
-			label.Text = baseText
+			restoreText()
 		end
 		object.Clicked:Fire()
 		if spec.Callback then
@@ -2649,7 +4275,7 @@ function Components._MakeButton(parent, spec, position, size)
 					local ok, err = pcall(spec.Callback)
 					object:SetLoading(false)
 					if not ok then
-						warn("[NOX] ошибка в callback кнопки: " .. tostring(err))
+						warn("[Doca] button callback error: " .. tostring(err))
 					end
 				end)
 			else
@@ -2678,7 +4304,7 @@ function Components.Button(container, cfg)
 	function control:SetText(text)
 		button:SetText(text)
 		self.Name = tostring(text)
-		self.SearchText = string.lower(self.Name)
+		self.SearchText = Util.SearchText(self.Name)
 	end
 	function control:SetLoading(state)
 		button:SetLoading(state)
@@ -2789,6 +4415,10 @@ function Components.Toggle(container, cfg)
 		Util.Tween(knob, {
 			Position = value and UDim2.new(1, -21, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
 		}, animated and 0.34 or 0, Enum.EasingStyle.Back)
+		if animated and value then
+			knobScale.Scale = 1.4
+			Util.Tween(knobScale, { Scale = 1 }, 0.55, Enum.EasingStyle.Back)
+		end
 	end
 	render(false)
 
@@ -2836,6 +4466,12 @@ function Components.Toggle(container, cfg)
 	end
 	control._Import = function(_, data)
 		set(data == true)
+	end
+	control._IsOn = function()
+		return value
+	end
+	control._TurnOff = function()
+		set(false)
 	end
 	control:_RegisterFlag(value)
 	if cfg.CallbackOnInit then
@@ -2958,6 +4594,12 @@ function Components.Checkbox(container, cfg)
 	end
 	control._Import = function(_, data)
 		set(data == true)
+	end
+	control._IsOn = function()
+		return value
+	end
+	control._TurnOff = function()
+		set(false)
 	end
 	control:_RegisterFlag(value)
 	return control
@@ -3421,7 +5063,7 @@ function Components.Dropdown(container, cfg)
 	for _, option in ipairs(cfg.Options or {}) do
 		table.insert(options, tostring(option))
 	end
-	local placeholder = cfg.Placeholder or "Выбрать..."
+	local placeholder = cfg.Placeholder or "Select…"
 
 	-- selected: для single — строка/nil, для multi — множество
 	local selected = multi and {} or nil
@@ -3497,16 +5139,20 @@ function Components.Dropdown(container, cfg)
 			if #list == 0 then
 				return nil
 			elseif #list <= 2 then
-				return table.concat(list, ", ")
+				local shown = {}
+				for _, item in ipairs(list) do
+					table.insert(shown, Lang.T(item))
+				end
+				return table.concat(shown, ", ")
 			end
-			return tostring(#list) .. " выбрано"
+			return Lang.Fmt("%d selected", #list)
 		end
-		return selected
+		return selected and Lang.T(selected) or nil
 	end
 
 	local function renderButton()
 		local text = displayText()
-		valueLabel.Text = text or placeholder
+		valueLabel.Text = text or Lang.T(placeholder)
 		valueLabel.TextColor3 = text and Theme.Colors.Text or Theme.Colors.TextMuted
 	end
 
@@ -3588,7 +5234,9 @@ function Components.Dropdown(container, cfg)
 				ClearTextOnFocus = false,
 				Font = Enum.Font.Gotham,
 				PlaceholderColor3 = Theme.Colors.TextMuted,
-				PlaceholderText = "Поиск...",
+				PlaceholderText = "Search…",
+				L = "Search…",
+				LProperty = "PlaceholderText",
 				Position = UDim2.fromOffset(10, 0),
 				Size = UDim2.new(1, -20, 1, 0),
 				Text = "",
@@ -3643,6 +5291,7 @@ function Components.Dropdown(container, cfg)
 				Position = UDim2.fromOffset(10, 0),
 				Size = UDim2.new(1, -34, 1, 0),
 				Text = option,
+				L = option,
 				TextColor3 = Theme.Colors.TextDim,
 				TextSize = 12,
 				ZIndex = 2,
@@ -3698,7 +5347,7 @@ function Components.Dropdown(container, cfg)
 				for _, option in ipairs(options) do
 					local item = itemObjects[option]
 					if item then
-						local match = Util.Contains(option, query)
+						local match = Util.Contains(option, query) or Util.Contains(Lang.T(option), query)
 						item.Item.Visible = match
 						if match then
 							visible = visible + 1
@@ -3730,6 +5379,7 @@ function Components.Dropdown(container, cfg)
 		renderButton()
 		chevron.TextColor3 = Theme.Colors.TextMuted
 	end))
+	control:_OnLang(renderButton)
 	control:_OnCleanup(closePopup)
 
 	function control:Set(value, silent)
@@ -3834,7 +5484,9 @@ local function buildTextField(control, parent, cfg, size, multiline)
 		Font = Enum.Font.GothamMedium,
 		MultiLine = multiline,
 		PlaceholderColor3 = Theme.Colors.TextMuted,
-		PlaceholderText = cfg.Placeholder or "Введите текст...",
+		PlaceholderText = cfg.Placeholder or "Enter text…",
+		L = cfg.Translate ~= false and (cfg.Placeholder or "Enter text…") or nil,
+		LProperty = "PlaceholderText",
 		Position = UDim2.fromOffset(10, multiline and 8 or 0),
 		Size = UDim2.new(1, multiline and -20 or -(cfg.Clearable == false and 20 or 38), multiline and 1 or 1, multiline and -16 or 0),
 		Text = tostring(cfg.Default or ""),
@@ -3956,7 +5608,7 @@ local function wireTextField(control, field, cfg, multiline)
 					Util.Tween(stroke, { Transparency = 0.9, Color = Color3.new(1, 1, 1) }, 0.3)
 				end)
 				if message then
-					Overlay.Notify({ Title = control.Name ~= "" and control.Name or "Ошибка", Content = message, Type = "error", Duration = 3 })
+					Overlay.Notify({ Title = control.Name ~= "" and control.Name or "Error", Content = message, Type = "error", Duration = 3 })
 				end
 				textBox.Text = committed
 				return
@@ -4025,7 +5677,7 @@ end
 --------------------------------------------------------------------------------
 
 local KEY_MODES = { "Toggle", "Hold", "Always" }
-local KEY_MODE_NAMES = { Toggle = "Переключатель", Hold = "Удержание", Always = "Всегда" }
+local KEY_MODE_NAMES = { Toggle = "Toggle", Hold = "Hold", Always = "Always" }
 
 --- Виджет-чип привязки клавиши. Используется Keybind и Toggle:AddKeybind.
 function Components._KeybindWidget(parent, cfg, order)
@@ -4082,7 +5734,7 @@ function Components._KeybindWidget(parent, cfg, order)
 		local colors = Theme.Colors
 		chip.BackgroundColor3 = colors.Input
 		if listening then
-			label.Text = "Нажмите…"
+			label.Text = Lang.T("Press a key…")
 			label.TextColor3 = Color3.new(1, 1, 1)
 			Util.Tween(stroke, { Transparency = 0.1, Color = colors.Accent }, 0.15)
 			Util.Tween(chip, { BackgroundColor3 = colors.Accent:Lerp(colors.Input, 0.7) }, 0.15)
@@ -4095,6 +5747,7 @@ function Components._KeybindWidget(parent, cfg, order)
 	end
 	render()
 	maid:Give(Theme.Register(render))
+	maid:Give(Lang.Changed:Connect(render))
 
 	function widget:SetKey(name, silent)
 		self.Key = Util.KeyName(name)
@@ -4127,9 +5780,9 @@ function Components._KeybindWidget(parent, cfg, order)
 		render()
 	end
 	function widget:Destroy()
-		for index, bind in ipairs(Nox.Keybinds) do
+		for index, bind in ipairs(Doca.Keybinds) do
 			if bind == widget then
-				table.remove(Nox.Keybinds, index)
+				table.remove(Doca.Keybinds, index)
 				break
 			end
 		end
@@ -4210,7 +5863,7 @@ function Components._KeybindWidget(parent, cfg, order)
 				Font = Enum.Font.GothamMedium,
 				LayoutOrder = index,
 				Size = UDim2.new(1, 0, 0, 30),
-				Text = KEY_MODE_NAMES[mode],
+				Text = Lang.T(KEY_MODE_NAMES[mode]),
 				TextColor3 = active and Theme.Colors.Text or Theme.Colors.TextDim,
 				TextSize = 12,
 				Parent = holder,
@@ -4235,13 +5888,13 @@ function Components._KeybindWidget(parent, cfg, order)
 	if cfg.Tooltip then
 		Overlay.Tooltip(chip, cfg.Tooltip)
 	else
-		Overlay.Tooltip(chip, "ЛКМ — назначить клавишу · ПКМ — режим · Backspace — очистить")
+		Overlay.Tooltip(chip, "LMB — set key · RMB — mode · Backspace — clear")
 	end
 
 	if widget.Mode == "Always" then
 		widget.State = true
 	end
-	table.insert(Nox.Keybinds, widget)
+	table.insert(Doca.Keybinds, widget)
 	return widget
 end
 
@@ -4288,6 +5941,12 @@ function Components.Keybind(container, cfg)
 		elseif type(data) == "string" then
 			widget:SetKey(data)
 		end
+	end
+	control._IsOn = function()
+		return widget.State and widget.Mode ~= "Always"
+	end
+	control._TurnOff = function()
+		widget:SetState(false)
 	end
 	control:_RegisterFlag(widget.Key)
 	return control
@@ -4669,7 +6328,8 @@ function Components._ColorWidget(parent, cfg, order)
 		Util.Text({
 			Position = UDim2.fromOffset(30, 0),
 			Size = UDim2.new(1, -30, 1, 0),
-			Text = "Радужный режим",
+			Text = "Rainbow mode",
+			L = "Rainbow mode",
 			TextColor3 = Theme.Colors.TextDim,
 			TextSize = 12,
 			Parent = rainbowRow,
@@ -4744,6 +6404,12 @@ function Components.ColorPicker(container, cfg)
 			widget:SetRainbow(data.Rainbow == true)
 		end
 	end
+	control._IsOn = function()
+		return widget.Rainbow
+	end
+	control._TurnOff = function()
+		widget:SetRainbow(false)
+	end
 	control:_RegisterFlag(widget:Get())
 	return control
 end
@@ -4790,7 +6456,7 @@ end
 function Section:SetName(text)
 	self.Name = tostring(text)
 	if self.TitleLabel then
-		self.TitleLabel.Text = string.upper(self.Name)
+		Lang.Bind(self.TitleLabel, "Text", self.Name, string.upper)
 	end
 end
 
@@ -4924,6 +6590,8 @@ function Tab:Section(cfg)
 			Size = UDim2.new(1, -40, 1, 0),
 			Font = Enum.Font.GothamBold,
 			Text = string.upper(section.Name),
+			L = section.Name,
+			LTransform = string.upper,
 			TextColor3 = Theme.Colors.TextMuted,
 			TextSize = 11,
 			Parent = header,
@@ -4950,18 +6618,26 @@ function Tab:Section(cfg)
 		end
 	end
 
-	local card = Util.New("Frame", {
-		Name = "Card",
+	local shell = Util.New("Frame", {
+		Name = "CardShell",
 		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundColor3 = Theme.Colors.Card,
+		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		ClipsDescendants = true,
 		LayoutOrder = 1,
 		Size = UDim2.new(1, 0, 0, 0),
 		Parent = frame,
 	})
+	Util.Corner(shell, 12)
+	section.CardStroke = Util.Stroke(shell, Color3.new(1, 1, 1), 1, 0.93)
+	local card = Util.New("CanvasGroup", {
+		Name = "Card",
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundColor3 = Theme.Colors.Card,
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, 0, 0, 0),
+		Parent = shell,
+	})
 	Util.Corner(card, 12)
-	section.CardStroke = Util.Stroke(card, Color3.new(1, 1, 1), 1, 0.93)
 	Theme.Bind(card, { BackgroundColor3 = "Card" })
 	local holder = Util.New("Frame", {
 		Name = "Rows",
@@ -5017,6 +6693,15 @@ function Tab:_ApplySearch(query)
 	self.NoResults.Visible = query ~= "" and matches == 0
 end
 
+--- Каскадное появление секций вкладки.
+function Tab:_AnimateIn()
+	for index, section in ipairs(self.Sections) do
+		local card = section.Card
+		card.GroupTransparency = 1
+		Util.Tween(card, { GroupTransparency = 0 }, 0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0.05 + (index - 1) * 0.07)
+	end
+end
+
 function Tab:Select()
 	self.Window:SelectTab(self)
 end
@@ -5035,7 +6720,7 @@ end
 
 function Tab:SetName(text)
 	self.Name = tostring(text)
-	self.NameLabel.Text = self.Name
+	Lang.Bind(self.NameLabel, "Text", self.Name)
 end
 
 --------------------------------------------------------------------------------
@@ -5052,7 +6737,7 @@ local PROFILE_HEIGHT = 66
 ----- каркас окна -------------------------------------------------------------
 
 function Window:_BuildFrame()
-	local layer = Nox.Layers.Windows
+	local layer = Doca.Layers.Windows
 	local colors = Theme.Colors
 
 	self.Backdrop = Util.New("Frame", {
@@ -5062,7 +6747,7 @@ function Window:_BuildFrame()
 		BorderSizePixel = 0,
 		Size = UDim2.fromScale(1, 1),
 		Visible = false,
-		Parent = Nox.Layers.Backdrop,
+		Parent = Doca.Layers.Backdrop,
 	})
 
 	local holder = Util.New("Frame", {
@@ -5148,6 +6833,7 @@ function Window:_BuildFrame()
 		Parent = ambient,
 	})
 	Theme.BindGradient(ambientGradient)
+	self.Maid:Give(Util.Spin(ambientGradient, 5, 125))
 
 	local topLine = Util.New("Frame", {
 		Name = "TopLine",
@@ -5170,6 +6856,28 @@ function Window:_BuildFrame()
 	self.Maid:Give(Util.Loop(function(_, now)
 		lineGradient.Offset = Vector2.new(math.sin(now * 0.8) * 0.5, 0)
 	end))
+
+	-- светящаяся линия, пробегающая по окну при открытии
+	local scan = Util.New("Frame", {
+		Name = "Scan",
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, 0, 0, 3),
+		ZIndex = 8,
+		Parent = canvas,
+	})
+	local scanGradient = Util.New("UIGradient", {
+		Color = ColorSequence.new(colors.Accent, colors.Accent2),
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.5, 0),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+		Parent = scan,
+	})
+	Theme.BindGradient(scanGradient)
+	self.Scan = scan
 end
 
 ----- заголовок окна ----------------------------------------------------------
@@ -5208,11 +6916,13 @@ function Window:_BuildTitleBar()
 		Parent = titleBar,
 	})
 	Util.Corner(logo, 10)
-	Theme.BindGradient(Util.Gradient(logo, colors.Accent, colors.Accent2, 45))
+	local logoGradient = Util.Gradient(logo, colors.Accent, colors.Accent2, 45)
+	Theme.BindGradient(logoGradient)
+	self.Maid:Give(Util.Spin(logoGradient, 40, 45))
 	Util.Text({
 		Size = UDim2.fromScale(1, 1),
 		Font = Enum.Font.GothamBlack,
-		Text = "N",
+		Text = "D",
 		TextColor3 = Color3.new(1, 1, 1),
 		TextSize = 17,
 		TextXAlignment = Enum.TextXAlignment.Center,
@@ -5223,7 +6933,7 @@ function Window:_BuildTitleBar()
 	self.TitleLabel = Util.Text({
 		Name = "Title",
 		Position = UDim2.fromOffset(58, 11),
-		Size = UDim2.new(1, -420, 0, 18),
+		Size = UDim2.new(1, -470, 0, 18),
 		Font = Enum.Font.GothamBold,
 		Text = self.Name,
 		TextColor3 = colors.Text,
@@ -5235,7 +6945,7 @@ function Window:_BuildTitleBar()
 	self.SubtitleLabel = Util.Text({
 		Name = "Subtitle",
 		Position = UDim2.fromOffset(58, 30),
-		Size = UDim2.new(1, -420, 0, 14),
+		Size = UDim2.new(1, -470, 0, 14),
 		Font = Enum.Font.Gotham,
 		Text = self.Subtitle,
 		TextColor3 = colors.TextMuted,
@@ -5245,41 +6955,71 @@ function Window:_BuildTitleBar()
 	})
 	Theme.Bind(self.SubtitleLabel, { TextColor3 = "TextMuted" })
 
-	-- кнопка «свернуть в NOX»
-	local hide = Util.Hit(titleBar, {
-		Name = "Hide",
-		AnchorPoint = Vector2.new(1, 0.5),
-		BackgroundColor3 = Color3.new(1, 1, 1),
-		BackgroundTransparency = 1,
-		ClipsDescendants = true,
-		Position = UDim2.new(1, -14, 0.5, 0),
-		Size = UDim2.fromOffset(30, 30),
-		ZIndex = 6,
-	})
-	Util.Corner(hide, 9)
-	local hideLabel = Util.Text({
-		Size = UDim2.fromScale(1, 1),
-		Font = Enum.Font.GothamBold,
-		Text = "✕",
-		TextColor3 = colors.TextMuted,
-		TextSize = 12,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		ZIndex = 7,
-		Parent = hide,
-	})
-	hide.MouseEnter:Connect(function()
-		Util.Tween(hide, { BackgroundTransparency = 0.88, BackgroundColor3 = Theme.Colors.Danger }, 0.14)
-		Util.Tween(hideLabel, { TextColor3 = Theme.Colors.Danger }, 0.14)
+	-- кнопки заголовка (справа налево): закрыть, свернуть, язык
+	local function titleButton(name, glyph, offsetX, hoverKey, textSize, onClick)
+		local button = Util.Hit(titleBar, {
+			Name = name,
+			AnchorPoint = Vector2.new(1, 0.5),
+			BackgroundColor3 = Color3.new(1, 1, 1),
+			BackgroundTransparency = 1,
+			ClipsDescendants = true,
+			Position = UDim2.new(1, offsetX, 0.5, 0),
+			Size = UDim2.fromOffset(32, 32),
+			ZIndex = 6,
+		})
+		Util.Corner(button, 10)
+		local label = Util.Text({
+			Name = "Glyph",
+			Size = UDim2.fromScale(1, 1),
+			Font = Enum.Font.GothamBold,
+			Text = glyph,
+			TextColor3 = colors.TextMuted,
+			TextSize = textSize,
+			TextTruncate = Enum.TextTruncate.None,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			ZIndex = 7,
+			Parent = button,
+		})
+		local press = Util.New("UIScale", { Scale = 1, Parent = button })
+		button.MouseEnter:Connect(function()
+			Util.Tween(button, { BackgroundTransparency = 0.86, BackgroundColor3 = Theme.Colors[hoverKey] }, 0.14)
+			Util.Tween(label, { TextColor3 = Theme.Colors[hoverKey] }, 0.14)
+		end)
+		button.MouseLeave:Connect(function()
+			Util.Tween(button, { BackgroundTransparency = 1 }, 0.2)
+			Util.Tween(label, { TextColor3 = Theme.Colors.TextMuted }, 0.2)
+			Util.Tween(press, { Scale = 1 }, 0.2)
+		end)
+		button.MouseButton1Down:Connect(function()
+			Util.Tween(press, { Scale = 0.86 }, 0.08)
+		end)
+		button.MouseButton1Up:Connect(function()
+			Util.Tween(press, { Scale = 1 }, 0.3, Enum.EasingStyle.Back)
+		end)
+		button.MouseButton1Click:Connect(onClick)
+		return button, label
+	end
+
+	self.ExitButton = titleButton("Exit", "✕", -14, "Danger", 13, function()
+		self:RequestExit()
 	end)
-	hide.MouseLeave:Connect(function()
-		Util.Tween(hide, { BackgroundTransparency = 1 }, 0.2)
-		Util.Tween(hideLabel, { TextColor3 = Theme.Colors.TextMuted }, 0.2)
+	Overlay.Tooltip(self.ExitButton, function()
+		return Lang.T("Close and turn everything off")
 	end)
-	hide.MouseButton1Click:Connect(function()
+
+	self.HideButton = titleButton("Hide", "▾", -50, "Accent", 15, function()
 		self:Close()
 	end)
-	Overlay.Tooltip(hide, function()
-		return "Свернуть в кнопку NOX" .. (self.ToggleKey ~= "None" and (" · " .. Util.PrettyKey(self.ToggleKey)) or "")
+	Overlay.Tooltip(self.HideButton, function()
+		return Lang.T("Minimize to the avatar")
+			.. (self.ToggleKey ~= "None" and (" · " .. Util.PrettyKey(self.ToggleKey)) or "")
+	end)
+
+	self.LangButton = titleButton("Language", "文A", -86, "Accent", 12, function()
+		self:OpenLanguagePicker()
+	end)
+	Overlay.Tooltip(self.LangButton, function()
+		return Lang.T("Language") .. ": " .. Lang.Describe()
 	end)
 
 	-- поиск по компонентам
@@ -5288,8 +7028,8 @@ function Window:_BuildTitleBar()
 		AnchorPoint = Vector2.new(1, 0.5),
 		BackgroundColor3 = colors.Input,
 		BorderSizePixel = 0,
-		Position = UDim2.new(1, -54, 0.5, 0),
-		Size = UDim2.fromOffset(200, 32),
+		Position = UDim2.new(1, -126, 0.5, 0),
+		Size = UDim2.fromOffset(190, 32),
 		ZIndex = 5,
 		Parent = titleBar,
 	})
@@ -5313,7 +7053,9 @@ function Window:_BuildTitleBar()
 		ClearTextOnFocus = false,
 		Font = Enum.Font.GothamMedium,
 		PlaceholderColor3 = colors.TextMuted,
-		PlaceholderText = "Поиск по настройкам…",
+		PlaceholderText = "Search settings…",
+		L = "Search settings…",
+		LProperty = "PlaceholderText",
 		Position = UDim2.fromOffset(34, 0),
 		Size = UDim2.new(1, -44, 1, 0),
 		Text = "",
@@ -5326,11 +7068,11 @@ function Window:_BuildTitleBar()
 	Theme.Bind(searchBox, { TextColor3 = "Text", PlaceholderColor3 = "TextMuted" })
 	searchBox.Focused:Connect(function()
 		Util.Tween(searchStroke, { Transparency = 0.3, Color = Theme.Colors.Accent }, 0.18)
-		Util.Tween(search, { Size = UDim2.fromOffset(240, 32) }, 0.3, Enum.EasingStyle.Quint)
+		Util.Tween(search, { Size = UDim2.fromOffset(230, 32) }, 0.3, Enum.EasingStyle.Quint)
 	end)
 	searchBox.FocusLost:Connect(function()
 		Util.Tween(searchStroke, { Transparency = 0.92, Color = Color3.new(1, 1, 1) }, 0.2)
-		Util.Tween(search, { Size = UDim2.fromOffset(200, 32) }, 0.3, Enum.EasingStyle.Quint)
+		Util.Tween(search, { Size = UDim2.fromOffset(190, 32) }, 0.3, Enum.EasingStyle.Quint)
 	end)
 	searchBox:GetPropertyChangedSignal("Text"):Connect(function()
 		self:_ApplySearch(searchBox.Text)
@@ -5345,7 +7087,7 @@ function Window:_BuildTitleBar()
 		end
 		local start = self.Holder.Position
 		Input.StartDrag(input, function(_, delta)
-			local d = delta / Nox.Scale
+			local d = delta / Doca.Scale
 			self.Holder.Position = UDim2.new(start.X.Scale, start.X.Offset + d.X, start.Y.Scale, start.Y.Offset + d.Y)
 		end, function()
 			self.RestPosition = self.Holder.Position
@@ -5359,8 +7101,8 @@ function Window:_ClampToScreen()
 	if not holder.Visible then
 		return
 	end
-	local scale = math.max(Nox.Scale, 0.01)
-	local screen = Nox.GetScreen()
+	local scale = math.max(Doca.Scale, 0.01)
+	local screen = Doca.GetScreen()
 	local position, size = holder.AbsolutePosition, holder.AbsoluteSize
 	local x, y, w = position.X / scale, position.Y / scale, size.X / scale
 	local dx, dy = 0, 0
@@ -5583,6 +7325,8 @@ function Window:AddTabSection(title)
 		Size = UDim2.new(1, -44, 0, 16),
 		Font = Enum.Font.GothamBold,
 		Text = string.upper(tostring(title)),
+		L = tostring(title),
+		LTransform = string.upper,
 		TextColor3 = Theme.Colors.TextMuted,
 		TextSize = 10,
 		Parent = self.TabList,
@@ -5629,11 +7373,13 @@ function Window:AddTab(cfg)
 		ZIndex = 3,
 		Parent = button,
 	})
+	local iconScale = Util.New("UIScale", { Scale = 1, Parent = icon })
 	local label = Util.Text({
 		Name = "Label",
 		Position = UDim2.fromOffset(40, 0),
 		Size = UDim2.new(1, -78, 1, 0),
 		Text = name,
+		L = name,
 		TextColor3 = colors.TextDim,
 		TextSize = 13,
 		ZIndex = 3,
@@ -5718,7 +7464,8 @@ function Window:AddTab(cfg)
 		Font = Enum.Font.GothamMedium,
 		Position = UDim2.fromOffset(0, 70),
 		Size = UDim2.new(1, 0, 0, 24),
-		Text = "Ничего не найдено",
+		Text = "Nothing found",
+		L = "Nothing found",
 		TextColor3 = colors.TextMuted,
 		TextSize = 13,
 		TextXAlignment = Enum.TextXAlignment.Center,
@@ -5734,6 +7481,7 @@ function Window:AddTab(cfg)
 		Y = y,
 		Button = button,
 		Icon = icon,
+		IconScale = iconScale,
 		NameLabel = label,
 		BadgeLabel = badge,
 		Holder = holder,
@@ -5833,13 +7581,17 @@ function Window:SelectTab(identifier, instant)
 		tab.Holder.GroupTransparency = 1
 		tab.Holder.Position = UDim2.fromOffset(0, 18 * direction)
 		Util.Tween(tab.Holder, { GroupTransparency = 0, Position = UDim2.fromOffset(0, 0) }, 0.36, Enum.EasingStyle.Quint)
+		tab:_AnimateIn()
+		-- иконка активной вкладки «подпрыгивает»
+		tab.IconScale.Scale = 1.45
+		Util.Tween(tab.IconScale, { Scale = 1 }, 0.55, Enum.EasingStyle.Back)
 	end
 	self:_ApplySearch(self._query or "")
 	self.TabChanged:Fire(tab)
 end
 
 function Window:_ApplySearch(query)
-	query = string.lower(Util.Trim(query or ""))
+	query = Util.Lower(Util.Trim(query or ""))
 	self._query = query
 	if self.ActiveTab then
 		self.ActiveTab:_ApplySearch(query)
@@ -5873,9 +7625,9 @@ function Window:_BuildResizeGrip()
 		end
 		local startWidth, startHeight = self.Width, self.Height
 		local startPosition = self.Holder.Position
-		local screen = Nox.GetScreen()
+		local screen = Doca.GetScreen()
 		Input.StartDrag(input, function(_, delta)
-			local d = delta / Nox.Scale
+			local d = delta / Doca.Scale
 			local width = Util.Clamp(startWidth + d.X, self.MinWidth, math.max(self.MinWidth, screen.X - 24))
 			local height = Util.Clamp(startHeight + d.Y, self.MinHeight, math.max(self.MinHeight, screen.Y - 24))
 			self:Resize(width, height)
@@ -5887,8 +7639,8 @@ function Window:_BuildResizeGrip()
 			)
 		end, function()
 			self.RestPosition = self.Holder.Position
-			if Nox._SaveSettings then
-				Nox._SaveSettings()
+			if Doca._SaveSettings then
+				Doca._SaveSettings()
 			end
 		end)
 	end)
@@ -5946,10 +7698,23 @@ function Window:Open()
 		Util.Tween(self.Backdrop, { BackgroundTransparency = 0.55 }, 0.4)
 	end
 	if self.UseBlur then
-		Nox.SetBlur(true, 16)
+		Doca.SetBlur(true, 16)
 	end
 	if self.Launcher then
 		self.Launcher:SetActive(true)
+	end
+	-- вкладки сайдбара вылетают слева по очереди
+	for index, tab in ipairs(self.Tabs) do
+		tab.Button.Position = UDim2.fromOffset(-36, tab.Y)
+		Util.Tween(tab.Button, { Position = UDim2.fromOffset(10, tab.Y) }, 0.55, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0.16 + index * 0.05)
+	end
+	-- сканирующая линия
+	self.Scan.Position = UDim2.fromScale(0, 0)
+	self.Scan.BackgroundTransparency = 0
+	Util.Tween(self.Scan, { Position = UDim2.new(0, 0, 1, -3) }, 0.85, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut, 0.22)
+	Util.Tween(self.Scan, { BackgroundTransparency = 1 }, 0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0.95)
+	if self.ActiveTab then
+		self.ActiveTab:_AnimateIn()
 	end
 	self.Toggled:Fire(true)
 end
@@ -5976,7 +7741,7 @@ function Window:Close()
 		Util.Tween(self.Backdrop, { BackgroundTransparency = 1 }, 0.3)
 	end
 	if self.UseBlur then
-		Nox.SetBlur(false)
+		Doca.SetBlur(false)
 	end
 	if self.Launcher then
 		self.Launcher:SetActive(false)
@@ -6001,8 +7766,8 @@ end
 
 function Window:SetToggleKey(key)
 	self.ToggleKey = Util.KeyName(key)
-	if Nox._SaveSettings then
-		Nox._SaveSettings()
+	if Doca._SaveSettings then
+		Doca._SaveSettings()
 	end
 end
 
@@ -6025,7 +7790,7 @@ end
 function Window:SetBlur(state)
 	self.UseBlur = state and true or false
 	if self.Opened then
-		Nox.SetBlur(self.UseBlur, 16)
+		Doca.SetBlur(self.UseBlur, 16)
 	end
 end
 
@@ -6051,11 +7816,11 @@ function Window:Dialog(cfg)
 end
 
 function Window:GetFlag(flag)
-	return Nox.Flags[flag]
+	return Doca.Flags[flag]
 end
 
 function Window:SetFlag(flag, value)
-	local option = Nox.Options[flag]
+	local option = Doca.Options[flag]
 	if option and option.Set then
 		option:Set(value)
 	end
@@ -6067,9 +7832,9 @@ function Window:Destroy()
 	end
 	self.Destroyed = true
 	self.Opened = false
-	for index, window in ipairs(Nox.Windows) do
+	for index, window in ipairs(Doca.Windows) do
 		if window == self then
-			table.remove(Nox.Windows, index)
+			table.remove(Doca.Windows, index)
 			break
 		end
 	end
@@ -6088,14 +7853,14 @@ function Window:Destroy()
 	self.Holder:Destroy()
 	self.Backdrop:Destroy()
 	if self.UseBlur then
-		Nox.SetBlur(false)
+		Doca.SetBlur(false)
 	end
-	Nox._UpdateScale()
+	Doca._UpdateScale()
 end
 
 
 --------------------------------------------------------------------------------
---  ЛАУНЧЕР: плавающая кнопка-аватар NOX
+--  ЛАУНЧЕР: плавающая кнопка-аватар DOCA
 --------------------------------------------------------------------------------
 
 local Launcher = {}
@@ -6107,7 +7872,7 @@ function Launcher.new(window, cfg)
 	cfg = cfg or {}
 	local colors = Theme.Colors
 	local size = cfg.Size or (Env.IsMobile and 66 or 58)
-	local screen = Nox.GetScreen()
+	local screen = Doca.GetScreen()
 
 	local self = setmetatable({
 		Window = window,
@@ -6144,7 +7909,7 @@ function Launcher.new(window, cfg)
 		Position = UDim2.fromOffset(center.X, center.Y),
 		Size = UDim2.fromOffset(size, size),
 		Visible = self.Visible,
-		Parent = Nox.Layers.Launchers,
+		Parent = Doca.Layers.Launchers,
 	})
 	self.Frame = frame
 	self.Scale = Util.New("UIScale", { Scale = 0.01, Parent = frame })
@@ -6257,7 +8022,7 @@ function Launcher.new(window, cfg)
 		Name = "Monogram",
 		Font = Enum.Font.GothamBlack,
 		Size = UDim2.fromScale(1, 1),
-		Text = tostring(cfg.Text or "NOX"),
+		Text = tostring(cfg.Text or "DOCA"),
 		TextColor3 = Color3.new(1, 1, 1),
 		TextSize = math.floor(size * 0.27),
 		TextTruncate = Enum.TextTruncate.None,
@@ -6367,7 +8132,7 @@ function Launcher.new(window, cfg)
 		local start = self.Center
 		Input.StartDrag(input, function(_, delta, drag)
 			if self.Draggable and drag.Moved then
-				local d = delta / Nox.Scale
+				local d = delta / Doca.Scale
 				self:SetCenter(Vector2.new(start.X + d.X, start.Y + d.Y), true)
 			end
 		end, function(drag)
@@ -6393,6 +8158,13 @@ function Launcher.new(window, cfg)
 		elseif pulse.Visible then
 			pulse.Visible = false
 		end
+		-- «звоночек»: аватар покачивается, пока есть непрочитанные уведомления
+		if self.Badge > 0 and not self.Active then
+			local wobble = now % 3.5
+			frame.Rotation = wobble < 0.7 and math.sin(wobble * 26) * 9 * (1 - wobble / 0.7) or 0
+		elseif frame.Rotation ~= 0 then
+			frame.Rotation = 0
+		end
 		local phase = (now % 5) / 5
 		if phase < 0.35 then
 			shine.Position = UDim2.fromScale(-0.4 + (phase / 0.35) * 1.8, 0.5)
@@ -6404,7 +8176,7 @@ function Launcher.new(window, cfg)
 	local function reclamp()
 		self:SetCenter(self.Center, true)
 	end
-	self.Maid:Give(Nox.ScaleChanged:Connect(reclamp))
+	self.Maid:Give(Doca.ScaleChanged:Connect(reclamp))
 
 	-- появление кнопки
 	Util.Tween(self.Scale, { Scale = 1 }, 0.7, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0.15)
@@ -6414,7 +8186,7 @@ function Launcher.new(window, cfg)
 end
 
 function Launcher:_UpdateSide()
-	local screen = Nox.GetScreen()
+	local screen = Doca.GetScreen()
 	self.Side = self.Center.X < screen.X / 2 and "Left" or "Right"
 	local tip = self.Tip
 	if self.Side == "Left" then
@@ -6453,7 +8225,7 @@ end
 
 --- Перемещает кнопку (координаты — виртуальные пиксели, центр кнопки).
 function Launcher:SetCenter(center, instant)
-	local screen = Nox.GetScreen()
+	local screen = Doca.GetScreen()
 	local half = self.Size / 2 + LAUNCHER_MARGIN
 	center = Vector2.new(
 		Util.Clamp(center.X, half, math.max(half, screen.X - half)),
@@ -6470,12 +8242,12 @@ end
 
 --- Прилипание к ближайшему вертикальному краю экрана.
 function Launcher:Snap()
-	local screen = Nox.GetScreen()
+	local screen = Doca.GetScreen()
 	local half = self.Size / 2 + LAUNCHER_MARGIN
 	local x = self.Center.X < screen.X / 2 and half or (screen.X - half)
 	self:SetCenter(Vector2.new(x, self.Center.Y), false)
-	if Nox._SaveSettings then
-		Nox._SaveSettings()
+	if Doca._SaveSettings then
+		Doca._SaveSettings()
 	end
 end
 
@@ -6516,42 +8288,43 @@ function Launcher:Destroy()
 	self.Frame:Destroy()
 end
 
-Nox.Launcher = Launcher
+Doca.Launcher = Launcher
 
 --------------------------------------------------------------------------------
 --  КОНСТРУКТОР ОКНА
 --------------------------------------------------------------------------------
 
-Nox.NotifyFired = Signal.new()
+Doca.NotifyFired = Signal.new()
 do
 	local baseNotify = Overlay.Notify
 	Overlay.Notify = function(cfg)
 		local handle = baseNotify(cfg)
-		Nox.NotifyFired:Fire()
+		Doca.NotifyFired:Fire()
 		return handle
 	end
 end
 
 function Window.new(cfg)
 	cfg = cfg or {}
-	Nox._EnsureGui()
-	if Nox._LoadSettings then
-		Nox._LoadSettings()
+	Doca._EnsureGui()
+	if Doca._LoadSettings then
+		Doca._LoadSettings()
 	end
+	Lang.Init()
 	if cfg.Theme then
 		Theme.Set(cfg.Theme, true)
 	end
 
 	local toggleKey = cfg.ToggleKey
 	if toggleKey == nil then
-		toggleKey = Nox.Settings.ToggleKey or "RightShift"
+		toggleKey = Doca.Settings.ToggleKey or "RightShift"
 	elseif toggleKey == false then
 		toggleKey = "None"
 	end
 
 	local self = setmetatable({
-		Name = tostring(cfg.Name or "NOX"),
-		Subtitle = tostring(cfg.Subtitle or ("v" .. Nox.Version .. " · Luau")),
+		Name = tostring(cfg.Name or "Doca V2"),
+		Subtitle = tostring(cfg.Subtitle or ("v" .. Doca.Version .. " · Luau")),
 		Width = cfg.Width or 760,
 		Height = cfg.Height or 500,
 		MinWidth = cfg.MinWidth or 600,
@@ -6563,6 +8336,7 @@ function Window.new(cfg)
 		Destroyed = false,
 		_token = 0,
 		_query = "",
+		ConfirmExit = cfg.ConfirmExit ~= false,
 		UseBlur = cfg.Blur == true,
 		UseBackdrop = cfg.Backdrop == true,
 		Maid = Maid.new(),
@@ -6571,8 +8345,8 @@ function Window.new(cfg)
 		Resized = Signal.new(),
 	}, Window)
 
-	table.insert(Nox.Windows, self)
-	Nox._UpdateScale()
+	table.insert(Doca.Windows, self)
+	Doca._UpdateScale()
 
 	self:_BuildFrame()
 	self:_BuildTitleBar()
@@ -6593,18 +8367,28 @@ function Window.new(cfg)
 		launcherCfg = { Enabled = false }
 	end
 	launcherCfg = launcherCfg or {}
-	if launcherCfg.Position == nil and Nox.Settings.LauncherCenter then
-		launcherCfg.Position = Vector2.new(Nox.Settings.LauncherCenter[1], Nox.Settings.LauncherCenter[2])
+	if launcherCfg.Position == nil and Doca.Settings.LauncherCenter then
+		launcherCfg.Position = Vector2.new(Doca.Settings.LauncherCenter[1], Doca.Settings.LauncherCenter[2])
 	end
-	if launcherCfg.Enabled == nil and Nox.Settings.LauncherVisible ~= nil then
-		launcherCfg.Enabled = Nox.Settings.LauncherVisible
+	if launcherCfg.Enabled == nil and Doca.Settings.LauncherVisible ~= nil then
+		launcherCfg.Enabled = Doca.Settings.LauncherVisible
 	end
 	self.Launcher = Launcher.new(self, launcherCfg)
 
-	self.Maid:Give(Nox.NotifyFired:Connect(function()
+	self.Maid:Give(Doca.NotifyFired:Connect(function()
 		if not self.Opened and self.Launcher then
 			self.Launcher:SetBadge(self.Launcher.Badge + 1)
 		end
+	end))
+
+	-- смена языка: пересчитываем тексты для поиска и применяем текущий запрос
+	self.Maid:Give(Lang.Changed:Connect(function()
+		for _, tab in ipairs(self.Tabs) do
+			for _, control in ipairs(tab.AllControls) do
+				control:_RefreshSearch()
+			end
+		end
+		self:_ApplySearch(self._query or "")
 	end))
 
 	if cfg.StartOpen ~= false then
@@ -6614,19 +8398,1021 @@ function Window.new(cfg)
 			end
 		end)
 	end
+
+	-- первый запуск: предлагаем выбрать язык (поиск по всем языкам мира)
+	if cfg.AskLanguage ~= false and not Doca.Settings.Language then
+		task.delay(1.2, function()
+			if not self.Destroyed and not Doca.Settings.Language and Doca.Gui then
+				self:OpenLanguagePicker({ FirstRun = true })
+				Doca.Settings.Language = Lang.Code -- не спрашиваем повторно в этой сессии
+			end
+		end)
+	end
 	return self
 end
 
-function Nox:CreateWindow(cfg)
-	if self ~= Nox then
+function Doca:CreateWindow(cfg)
+	if self ~= Doca then
 		cfg = self
 	end
 	return Window.new(cfg)
 end
 
-Nox.Window = Window
-Nox.Tab = Tab
-Nox.Section = Section
+Doca.Window = Window
+Doca.Tab = Tab
+Doca.Section = Section
+
+
+--------------------------------------------------------------------------------
+--  ВЫКЛЮЧЕНИЕ ФУНКЦИЙ И ВЫГРУЗКА
+--------------------------------------------------------------------------------
+
+Doca.AllDisabled = Signal.new()
+
+--- Список включённых функций: Toggle, Checkbox, Keybind в активном состоянии, радужный ColorPicker.
+function Doca.GetEnabled()
+	local list = {}
+	for _, window in ipairs(Doca.Windows) do
+		for _, tab in ipairs(window.Tabs) do
+			for _, control in ipairs(tab.AllControls) do
+				if control._IsOn and control._TurnOff and not control._destroyed then
+					local ok, on = pcall(control._IsOn)
+					if ok and on then
+						table.insert(list, control)
+					end
+				end
+			end
+		end
+	end
+	return list
+end
+
+--- Выключает все включённые функции (колбэки получают false). animated — по очереди, чтобы было видно.
+function Doca:DisableAll(animated)
+	local list = Doca.GetEnabled()
+	local gap = animated and math.min(0.07, 1 / math.max(#list, 1)) or 0
+	for index, control in ipairs(list) do
+		if gap > 0 then
+			task.delay((index - 1) * gap, function()
+				pcall(control._TurnOff)
+			end)
+		else
+			pcall(control._TurnOff)
+		end
+	end
+	Doca.AllDisabled:Fire(#list)
+	return #list, list, gap
+end
+
+--- Выключает всё, прощается и выгружает библиотеку.
+function Doca:Shutdown()
+	if Doca._shuttingDown or Doca.Unloaded then
+		return
+	end
+	Doca._shuttingDown = true
+	task.spawn(function()
+		local count, _, gap = Doca:DisableAll(true)
+		task.wait(count * gap + 0.3)
+		if count > 0 and Doca.Gui then
+			Overlay.Notify({
+				Title = Lang.T("All functions turned off"),
+				Content = Lang.Fmt("Turned off: %d", count),
+				Type = "success",
+				Duration = 2,
+				Translate = false,
+			})
+		end
+		task.wait(count > 0 and 1.1 or 0.2)
+		for _, window in ipairs({ table.unpack(Doca.Windows) }) do
+			pcall(function()
+				window:Close()
+			end)
+		end
+		task.wait(0.7)
+		Doca._shuttingDown = false
+		Doca:Unload()
+	end)
+end
+
+--------------------------------------------------------------------------------
+--  ДИАЛОГ ПОДТВЕРЖДЕНИЯ  Yes / No
+--------------------------------------------------------------------------------
+
+--- cfg: Title, Content (уже переведённые), Items (имена функций), Yes, No (ключи подписей),
+--- OnYes, OnNo, Glyph, Danger.
+function Overlay.Confirm(cfg)
+	if not Doca.Gui then
+		Doca._EnsureGui()
+	end
+	cfg = cfg or {}
+	Overlay.CloseCurrent(true)
+	Overlay.HideTip()
+	local colors = Theme.Colors
+	local layer = Doca.Layers.Dialogs
+	local danger = cfg.Danger ~= false
+	local tint = danger and colors.Danger or colors.Accent
+	local tint2 = danger and colors.Warning or colors.Accent2
+	local white = Color3.new(1, 1, 1)
+
+	local dim = Util.New("TextButton", {
+		Name = "Dim",
+		AutoButtonColor = false,
+		BackgroundColor3 = Color3.new(0, 0, 0),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Size = UDim2.fromScale(1, 1),
+		Text = "",
+		Parent = layer,
+	})
+	local card = Util.New("CanvasGroup", {
+		Name = "Confirm",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundColor3 = colors.Card,
+		BorderSizePixel = 0,
+		GroupTransparency = 1,
+		Position = UDim2.new(0.5, 0, 0.5, 16),
+		Size = UDim2.fromOffset(cfg.Width or 420, 0),
+		ZIndex = 2,
+		Parent = layer,
+	})
+	Util.Corner(card, 22)
+	Util.Stroke(card, white, 1, 0.86)
+	Theme.Bind(card, { BackgroundColor3 = "Card" })
+	local cardScale = Util.New("UIScale", { Scale = 0.86, Parent = card })
+
+	local bar = Util.New("Frame", {
+		Name = "Bar",
+		BackgroundColor3 = white,
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, 0, 0, 3),
+		ZIndex = 3,
+		Parent = card,
+	})
+	Util.Gradient(bar, tint, tint2, 0)
+
+	local content = Util.New("Frame", {
+		Name = "Content",
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Size = UDim2.fromScale(1, 0),
+		Parent = card,
+	})
+	Util.List(content, 12, Enum.FillDirection.Vertical, Enum.HorizontalAlignment.Center)
+	Util.Pad(content, 28, 26, 22, 26)
+
+	-- иконка с пульсом и вращающимся кольцом
+	local iconHolder = Util.New("Frame", {
+		Name = "Icon",
+		BackgroundTransparency = 1,
+		LayoutOrder = 1,
+		Size = UDim2.fromOffset(96, 96),
+		Parent = content,
+	})
+	local pulses = {}
+	for index = 1, 2 do
+		local ring = Util.New("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			BackgroundTransparency = 1,
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromOffset(64, 64),
+			Parent = iconHolder,
+		})
+		Util.Corner(ring, UDim.new(1, 0))
+		pulses[index] = { Frame = ring, Stroke = Util.Stroke(ring, tint, 2, 0.6), Phase = (index - 1) * 0.5 }
+	end
+	local spin = Util.New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundTransparency = 1,
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(80, 80),
+		Parent = iconHolder,
+	})
+	Util.Corner(spin, UDim.new(1, 0))
+	local spinStroke = Util.Stroke(spin, white, 2.5, 0)
+	local spinGradient = Util.New("UIGradient", {
+		Color = ColorSequence.new(tint, tint2),
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0),
+			NumberSequenceKeypoint.new(0.5, 0.85),
+			NumberSequenceKeypoint.new(1, 0),
+		}),
+		Parent = spinStroke,
+	})
+	local disc = Util.New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundColor3 = tint,
+		BackgroundTransparency = 0.82,
+		BorderSizePixel = 0,
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(64, 64),
+		Parent = iconHolder,
+	})
+	Util.Corner(disc, UDim.new(1, 0))
+	Util.Stroke(disc, tint, 1.5, 0.45)
+	local discScale = Util.New("UIScale", { Scale = 0.2, Parent = disc })
+	Util.Text({
+		Size = UDim2.fromScale(1, 1),
+		Font = Enum.Font.GothamBlack,
+		Text = cfg.Glyph or "!",
+		TextColor3 = tint,
+		TextSize = 32,
+		TextTruncate = Enum.TextTruncate.None,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Parent = disc,
+	})
+
+	local stopLoop = Util.Loop(function(dt, now)
+		spinGradient.Rotation = (now * 120) % 360
+		for _, pulse in ipairs(pulses) do
+			local t = ((now * 0.55) + pulse.Phase) % 1
+			pulse.Frame.Size = UDim2.fromOffset(64 + t * 32, 64 + t * 32)
+			pulse.Stroke.Transparency = 0.45 + t * 0.55
+		end
+	end)
+
+	local title = Util.Text({
+		Name = "Title",
+		LayoutOrder = 2,
+		Size = UDim2.new(1, 0, 0, 26),
+		Font = Enum.Font.GothamBold,
+		Text = tostring(cfg.Title or "Doca V2"),
+		TextColor3 = colors.Text,
+		TextSize = 19,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Parent = content,
+	})
+	Theme.Bind(title, { TextColor3 = "Text" })
+	local body = Util.Text({
+		Name = "Body",
+		AutomaticSize = Enum.AutomaticSize.Y,
+		LayoutOrder = 3,
+		Size = UDim2.new(1, 0, 0, 0),
+		Font = Enum.Font.Gotham,
+		Text = tostring(cfg.Content or ""),
+		TextColor3 = colors.TextDim,
+		TextSize = 13,
+		TextTruncate = Enum.TextTruncate.None,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		Parent = content,
+	})
+	Theme.Bind(body, { TextColor3 = "TextDim" })
+
+	-- список активных функций
+	local chips = {}
+	if cfg.Items then
+		local itemsHolder = Util.New("Frame", {
+			Name = "Items",
+			AutomaticSize = Enum.AutomaticSize.Y,
+			BackgroundTransparency = 1,
+			LayoutOrder = 4,
+			Size = UDim2.fromScale(1, 0),
+			Parent = content,
+		})
+		Util.List(itemsHolder, 9, Enum.FillDirection.Vertical, Enum.HorizontalAlignment.Center)
+		local count = #cfg.Items
+		local header = Util.Text({
+			LayoutOrder = 1,
+			Size = UDim2.new(1, 0, 0, 14),
+			Font = Enum.Font.GothamBold,
+			Text = "",
+			L = "Active functions",
+			LTransform = function(text)
+				return string.upper(text) .. "  ·  " .. tostring(count)
+			end,
+			TextColor3 = colors.TextMuted,
+			TextSize = 10,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			Parent = itemsHolder,
+		})
+		Theme.Bind(header, { TextColor3 = "TextMuted" })
+		if count == 0 then
+			local empty = Util.Text({
+				LayoutOrder = 2,
+				Size = UDim2.new(1, 0, 0, 20),
+				Font = Enum.Font.Gotham,
+				Text = "No functions are enabled.",
+				L = "No functions are enabled.",
+				TextColor3 = colors.TextDim,
+				TextSize = 12,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				Parent = itemsHolder,
+			})
+			Theme.Bind(empty, { TextColor3 = "TextDim" })
+		else
+			local wrap = Util.New("Frame", {
+				AutomaticSize = Enum.AutomaticSize.Y,
+				BackgroundTransparency = 1,
+				LayoutOrder = 2,
+				Size = UDim2.fromScale(1, 0),
+				Parent = itemsHolder,
+			})
+			local wrapLayout = Util.List(wrap, 6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Center)
+			wrapLayout.Wraps = true
+			local shown = math.min(count, 8)
+			for index = 1, shown + (count > shown and 1 or 0) do
+				local more = index > shown
+				local chip = Util.New("Frame", {
+					AutomaticSize = Enum.AutomaticSize.X,
+					BackgroundColor3 = colors.Elevated,
+					BackgroundTransparency = 1,
+					BorderSizePixel = 0,
+					LayoutOrder = index,
+					Size = UDim2.fromOffset(0, 26),
+					Parent = wrap,
+				})
+				Util.Corner(chip, UDim.new(1, 0))
+				local chipStroke = Util.Stroke(chip, white, 1, 1)
+				Util.Pad(chip, 0, 11, 0, 0)
+				if not more then
+					local dot = Util.New("Frame", {
+						AnchorPoint = Vector2.new(0, 0.5),
+						BackgroundColor3 = colors.Success,
+						BackgroundTransparency = 1,
+						BorderSizePixel = 0,
+						Position = UDim2.new(0, 10, 0.5, 0),
+						Size = UDim2.fromOffset(6, 6),
+						Parent = chip,
+					})
+					Util.Corner(dot, UDim.new(1, 0))
+					chips[#chips + 1] = { Dot = dot }
+				end
+				local name = more and ("+" .. tostring(count - shown)) or tostring(cfg.Items[index])
+				local label = Util.Text({
+					AutomaticSize = Enum.AutomaticSize.X,
+					Position = UDim2.fromOffset(more and 11 or 22, 0),
+					Size = UDim2.fromOffset(0, 26),
+					Font = Enum.Font.GothamMedium,
+					Text = name,
+					L = (not more) and name or nil,
+					TextColor3 = colors.Text,
+					TextSize = 11,
+					TextTransparency = 1,
+					TextTruncate = Enum.TextTruncate.None,
+					Parent = chip,
+				})
+				table.insert(chips, { Chip = chip, Stroke = chipStroke, Label = label, Index = index })
+			end
+		end
+	end
+
+	-- кнопки
+	local buttonsRow = Util.New("Frame", {
+		Name = "Buttons",
+		BackgroundTransparency = 1,
+		LayoutOrder = 5,
+		Size = UDim2.new(1, 0, 0, 48),
+		Parent = content,
+	})
+	Util.Pad(buttonsRow, 6, 0, 0, 0)
+	local buttonsInner = Util.New("Frame", {
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(0, 14),
+		Size = UDim2.fromScale(1, 1),
+		Parent = buttonsRow,
+	})
+
+	local confirm = { Closed = false }
+	local keyConnection
+
+	local function close(callback)
+		if confirm.Closed then
+			return
+		end
+		confirm.Closed = true
+		stopLoop()
+		if keyConnection then
+			keyConnection:Disconnect()
+		end
+		Util.Tween(dim, { BackgroundTransparency = 1 }, 0.22, Enum.EasingStyle.Quad)
+		Util.Tween(card, { GroupTransparency = 1, Position = UDim2.new(0.5, 0, 0.5, 12) }, 0.2, Enum.EasingStyle.Quad)
+		Util.Tween(cardScale, { Scale = 0.92 }, 0.22, Enum.EasingStyle.Quad)
+		task.delay(0.26, function()
+			dim:Destroy()
+			card:Destroy()
+		end)
+		if callback then
+			Util.SafeCall(callback)
+		end
+	end
+	confirm.Close = function()
+		close(nil)
+	end
+
+	local function makeButton(position, size, key, yes)
+		local button = Util.New("TextButton", {
+			Name = yes and "Yes" or "No",
+			AutoButtonColor = false,
+			BackgroundColor3 = yes and white or colors.Elevated,
+			BorderSizePixel = 0,
+			ClipsDescendants = true,
+			Position = position,
+			Size = size,
+			Text = "",
+			Parent = buttonsInner,
+		})
+		Util.Corner(button, 13)
+		local stroke = Util.Stroke(button, white, 1, yes and 1 or 0.86)
+		if yes then
+			Util.Gradient(button, tint, tint2, 20)
+		else
+			Theme.Bind(button, { BackgroundColor3 = "Elevated" })
+		end
+		local press = Util.New("UIScale", { Scale = 1, Parent = button })
+		local shine = Util.New("Frame", {
+			BackgroundColor3 = white,
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Size = UDim2.fromScale(1, 1),
+			Parent = button,
+		})
+		Util.Text({
+			Size = UDim2.fromScale(1, 1),
+			Font = Enum.Font.GothamBold,
+			Text = key,
+			L = key,
+			TextColor3 = yes and white or colors.Text,
+			TextSize = 14,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			ZIndex = 3,
+			Parent = button,
+		})
+		button.MouseEnter:Connect(function()
+			Util.Tween(press, { Scale = 1.035 }, 0.22, Enum.EasingStyle.Back)
+			Util.Tween(shine, { BackgroundTransparency = yes and 0.86 or 0.93 }, 0.16)
+			Util.Tween(stroke, { Transparency = yes and 1 or 0.6 }, 0.16)
+		end)
+		button.MouseLeave:Connect(function()
+			Util.Tween(press, { Scale = 1 }, 0.22, Enum.EasingStyle.Back)
+			Util.Tween(shine, { BackgroundTransparency = 1 }, 0.2)
+			Util.Tween(stroke, { Transparency = yes and 1 or 0.86 }, 0.2)
+		end)
+		button.MouseButton1Down:Connect(function()
+			Util.Tween(press, { Scale = 0.96 }, 0.08)
+		end)
+		button.MouseButton1Up:Connect(function()
+			Util.Tween(press, { Scale = 1.035 }, 0.25, Enum.EasingStyle.Back)
+		end)
+		return button
+	end
+
+	local noButton = makeButton(UDim2.fromOffset(0, 0), UDim2.new(0.5, -6, 1, -14), cfg.No or "No", false)
+	local yesButton = makeButton(UDim2.new(0.5, 6, 0, 0), UDim2.new(0.5, -6, 1, -14), cfg.Yes or "Yes", true)
+	noButton.MouseButton1Click:Connect(function()
+		close(cfg.OnNo)
+	end)
+	yesButton.MouseButton1Click:Connect(function()
+		close(cfg.OnYes)
+	end)
+	dim.MouseButton1Click:Connect(function()
+		close(cfg.OnNo)
+	end)
+	keyConnection = Input.Began:Connect(function(input)
+		if input.KeyCode == Enum.KeyCode.Escape then
+			close(cfg.OnNo)
+		end
+	end)
+
+	-- появление: затемнение, карточка, иконка, чипы, кнопки
+	Util.Tween(dim, { BackgroundTransparency = 0.5 }, 0.3, Enum.EasingStyle.Quad)
+	Util.Tween(card, { GroupTransparency = 0, Position = UDim2.fromScale(0.5, 0.5) }, 0.45, Enum.EasingStyle.Quint)
+	Util.Tween(cardScale, { Scale = 1 }, 0.55, Enum.EasingStyle.Back)
+	Util.Tween(discScale, { Scale = 1 }, 0.65, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0.12)
+	for position, item in ipairs(chips) do
+		if item.Chip then
+			local delay = 0.25 + position * 0.04
+			Util.Tween(item.Chip, { BackgroundTransparency = 0 }, 0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, delay)
+			Util.Tween(item.Stroke, { Transparency = 0.88 }, 0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, delay)
+			Util.Tween(item.Label, { TextTransparency = 0 }, 0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, delay)
+		elseif item.Dot then
+			Util.Tween(item.Dot, { BackgroundTransparency = 0 }, 0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0.3)
+		end
+	end
+	Util.Tween(buttonsInner, { Position = UDim2.fromOffset(0, 0) }, 0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0.2)
+	return confirm
+end
+
+--------------------------------------------------------------------------------
+--  ВЫБОР ЯЗЫКА (поиск по всем языкам мира)
+--------------------------------------------------------------------------------
+
+--- cfg: OnSelect(code), Dismissable (по умолчанию true), FirstRun.
+function Overlay.LanguagePicker(cfg)
+	if not Doca.Gui then
+		Doca._EnsureGui()
+	end
+	cfg = cfg or {}
+	Overlay.CloseCurrent(true)
+	Overlay.HideTip()
+	local colors = Theme.Colors
+	local layer = Doca.Layers.Dialogs
+	local white = Color3.new(1, 1, 1)
+	local dismissable = cfg.Dismissable ~= false
+
+	local dim = Util.New("TextButton", {
+		Name = "Dim",
+		AutoButtonColor = false,
+		BackgroundColor3 = Color3.new(0, 0, 0),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Size = UDim2.fromScale(1, 1),
+		Text = "",
+		Parent = layer,
+	})
+	local card = Util.New("CanvasGroup", {
+		Name = "LanguagePicker",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundColor3 = colors.Card,
+		BorderSizePixel = 0,
+		GroupTransparency = 1,
+		Position = UDim2.new(0.5, 0, 0.5, 20),
+		Size = UDim2.fromOffset(cfg.Width or 500, cfg.Height or 590),
+		ZIndex = 2,
+		Parent = layer,
+	})
+	Util.Corner(card, 22)
+	Util.Stroke(card, white, 1, 0.86)
+	Theme.Bind(card, { BackgroundColor3 = "Card" })
+	local cardScale = Util.New("UIScale", { Scale = 0.9, Parent = card })
+
+	local bar = Util.New("Frame", {
+		BackgroundColor3 = white,
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, 0, 0, 3),
+		ZIndex = 3,
+		Parent = card,
+	})
+	Theme.BindGradient(Util.Gradient(bar, colors.Accent, colors.Accent2, 0))
+
+	-- шапка
+	local logo = Util.New("Frame", {
+		BackgroundColor3 = white,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(22, 22),
+		Size = UDim2.fromOffset(46, 46),
+		Parent = card,
+	})
+	Util.Corner(logo, 15)
+	local logoGradient = Util.Gradient(logo, colors.Accent, colors.Accent2, 45)
+	Theme.BindGradient(logoGradient)
+	Util.Text({
+		Size = UDim2.fromScale(1, 1),
+		Font = Enum.Font.GothamBold,
+		Text = "文A",
+		TextColor3 = white,
+		TextSize = 17,
+		TextTruncate = Enum.TextTruncate.None,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Parent = logo,
+	})
+	local title = Util.Text({
+		Position = UDim2.fromOffset(82, 22),
+		Size = UDim2.new(1, -140, 0, 24),
+		Font = Enum.Font.GothamBold,
+		Text = "Choose your language",
+		L = "Choose your language",
+		TextColor3 = colors.Text,
+		TextSize = 19,
+		Parent = card,
+	})
+	Theme.Bind(title, { TextColor3 = "Text" })
+	local subtitle = Util.Text({
+		Position = UDim2.fromOffset(82, 48),
+		Size = UDim2.new(1, -140, 0, 16),
+		Font = Enum.Font.Gotham,
+		Text = "",
+		L = "Built-in translation",
+		LTransform = function(builtIn)
+			return string.format("%d  ·  ★ %s  ·  ◉ %s", #Lang.Languages, builtIn, Lang.T("Online translation"))
+		end,
+		TextColor3 = colors.TextMuted,
+		TextSize = 11,
+		Parent = card,
+	})
+	Theme.Bind(subtitle, { TextColor3 = "TextMuted" })
+
+	local loopStop = Util.Loop(function(_, now)
+		logoGradient.Rotation = (now * 60) % 360
+	end)
+
+	-- поле поиска
+	local searchFrame = Util.New("Frame", {
+		BackgroundColor3 = colors.Input,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(20, 84),
+		Size = UDim2.new(1, -40, 0, 44),
+		Parent = card,
+	})
+	Util.Corner(searchFrame, 13)
+	local searchStroke = Util.Stroke(searchFrame, white, 1, 0.92)
+	Theme.Bind(searchFrame, { BackgroundColor3 = "Input" })
+	Util.Text({
+		Position = UDim2.fromOffset(14, 0),
+		Size = UDim2.fromOffset(20, 44),
+		Font = Enum.Font.GothamBold,
+		Text = "⌕",
+		TextColor3 = colors.TextMuted,
+		TextSize = 20,
+		TextTruncate = Enum.TextTruncate.None,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Parent = searchFrame,
+	})
+	local searchBox = Util.New("TextBox", {
+		Name = "SearchBox",
+		BackgroundTransparency = 1,
+		ClearTextOnFocus = false,
+		Font = Enum.Font.GothamMedium,
+		PlaceholderColor3 = colors.TextMuted,
+		PlaceholderText = "Search languages…",
+		L = "Search languages…",
+		LProperty = "PlaceholderText",
+		Position = UDim2.fromOffset(44, 0),
+		Size = UDim2.new(1, -86, 1, 0),
+		Text = "",
+		TextColor3 = colors.Text,
+		TextSize = 14,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = searchFrame,
+	})
+	Theme.Bind(searchBox, { TextColor3 = "Text", PlaceholderColor3 = "TextMuted" })
+	local clear = Util.Hit(searchFrame, {
+		Name = "Clear",
+		AnchorPoint = Vector2.new(1, 0.5),
+		Font = Enum.Font.GothamBold,
+		Position = UDim2.new(1, -8, 0.5, 0),
+		Size = UDim2.fromOffset(28, 28),
+		Text = "✕",
+		TextColor3 = colors.TextMuted,
+		TextSize = 12,
+		TextTransparency = 1,
+		Visible = false,
+		ZIndex = 4,
+	})
+	searchBox.Focused:Connect(function()
+		Util.Tween(searchStroke, { Transparency = 0.2, Color = Theme.Colors.Accent }, 0.18)
+	end)
+	searchBox.FocusLost:Connect(function()
+		Util.Tween(searchStroke, { Transparency = 0.92, Color = white }, 0.22)
+	end)
+
+	-- список
+	local list = Util.New("ScrollingFrame", {
+		Name = "List",
+		Active = true,
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		CanvasSize = UDim2.fromOffset(0, 0),
+		Position = UDim2.fromOffset(0, 142),
+		ScrollBarImageColor3 = colors.Accent,
+		ScrollBarImageTransparency = 0.5,
+		ScrollBarThickness = 4,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		Size = UDim2.new(1, 0, 1, -142 - 52),
+		Parent = card,
+	})
+	Theme.Bind(list, { ScrollBarImageColor3 = "Accent" })
+	Util.Pad(list, 2, 14, 8, 14)
+	Util.List(list, 2)
+
+	local emptyLabel = Util.Text({
+		Name = "Empty",
+		Position = UDim2.fromOffset(0, 190),
+		Size = UDim2.new(1, 0, 0, 24),
+		Font = Enum.Font.GothamMedium,
+		Text = "No languages found",
+		L = "No languages found",
+		TextColor3 = colors.TextMuted,
+		TextSize = 13,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Visible = false,
+		Parent = card,
+	})
+	Theme.Bind(emptyLabel, { TextColor3 = "TextMuted" })
+
+	-- подвал: статус онлайн-перевода
+	local footer = Util.New("Frame", {
+		AnchorPoint = Vector2.new(0, 1),
+		BackgroundTransparency = 1,
+		Position = UDim2.fromScale(0, 1),
+		Size = UDim2.new(1, 0, 0, 52),
+		Parent = card,
+	})
+	Util.New("Frame", {
+		BackgroundColor3 = white,
+		BackgroundTransparency = 0.94,
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, 0, 0, 1),
+		Parent = footer,
+	})
+	local httpOk = Env.CanHttp()
+	local footerText = Util.Text({
+		Position = UDim2.fromOffset(22, 0),
+		Size = UDim2.new(1, -44, 1, 0),
+		Font = Enum.Font.Gotham,
+		Text = "",
+		TextColor3 = httpOk and colors.TextDim or colors.Warning,
+		TextSize = 11,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		TextWrapped = true,
+		Parent = footer,
+	})
+	if httpOk then
+		Lang.Bind(footerText, "Text", "Current language", function(label)
+			return label .. ": " .. Lang.Describe()
+		end)
+	else
+		Lang.Bind(footerText, "Text", "Online translation is not available here — untranslated text stays in English.")
+	end
+
+	local picker = { Closed = false }
+	local keyConnection
+
+	local function close()
+		if picker.Closed then
+			return
+		end
+		picker.Closed = true
+		loopStop()
+		if keyConnection then
+			keyConnection:Disconnect()
+		end
+		Util.Tween(dim, { BackgroundTransparency = 1 }, 0.22, Enum.EasingStyle.Quad)
+		Util.Tween(card, { GroupTransparency = 1, Position = UDim2.new(0.5, 0, 0.5, 14) }, 0.2, Enum.EasingStyle.Quad)
+		Util.Tween(cardScale, { Scale = 0.93 }, 0.22, Enum.EasingStyle.Quad)
+		task.delay(0.26, function()
+			dim:Destroy()
+			card:Destroy()
+		end)
+	end
+	picker.Close = close
+
+	local rowsByCode = {}
+	local systemRow
+
+	local function choose(code)
+		if picker.Closed then
+			return
+		end
+		Lang.Set(code)
+		Doca.Settings.Language = Lang.Code
+		if Doca._SaveSettings then
+			Doca._SaveSettings()
+		end
+		if cfg.OnSelect then
+			Util.SafeCall(cfg.OnSelect, Lang.Code)
+		end
+		close()
+		Overlay.Notify({
+			Title = Lang.Describe(),
+			Content = Lang.T("Language"),
+			Type = "success",
+			Duration = 2.4,
+			Icon = "文",
+			Translate = false,
+		})
+	end
+
+	local function paintRow(entry)
+		local current = Lang.Code == entry.Record.Code
+		entry.Check.TextTransparency = current and 0 or 1
+		entry.Back.BackgroundTransparency = current and 0.84 or 1
+		entry.Back.BackgroundColor3 = Theme.Colors.Accent
+	end
+
+	local function addRow(record, isSystem)
+		local row = Util.New("TextButton", {
+			Name = (isSystem and "System_" or "Language_") .. record.Code,
+			AutoButtonColor = false,
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			LayoutOrder = isSystem and -1 or record.Index,
+			Size = UDim2.new(1, 0, 0, 52),
+			Text = "",
+			Parent = list,
+		})
+		local back = Util.New("Frame", {
+			Name = "Back",
+			BackgroundColor3 = colors.Accent,
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(0, 2),
+			Size = UDim2.new(1, 0, 1, -4),
+			Parent = row,
+		})
+		Util.Corner(back, 12)
+		local native = Util.Text({
+			Name = "Native",
+			Position = UDim2.fromOffset(14, 8),
+			Size = UDim2.new(1, -150, 0, 18),
+			Font = Enum.Font.GothamBold,
+			Text = record.Native,
+			TextColor3 = colors.Text,
+			TextSize = 14,
+			ZIndex = 2,
+			Parent = row,
+		})
+		Theme.Bind(native, { TextColor3 = "Text" })
+		local sub = Util.Text({
+			Name = "Sub",
+			Position = UDim2.fromOffset(14, 28),
+			Size = UDim2.new(1, -150, 0, 14),
+			Font = Enum.Font.Gotham,
+			Text = isSystem and "" or record.Name,
+			TextColor3 = colors.TextMuted,
+			TextSize = 11,
+			ZIndex = 2,
+			Parent = row,
+		})
+		if isSystem then
+			Lang.Bind(sub, "Text", "System language", function(label)
+				return label .. " · " .. record.Name
+			end)
+		end
+		Theme.Bind(sub, { TextColor3 = "TextMuted" })
+
+		local codeChip = Util.Text({
+			Name = "Code",
+			AnchorPoint = Vector2.new(1, 0.5),
+			BackgroundColor3 = colors.Input,
+			Font = Enum.Font.GothamBold,
+			Position = UDim2.new(1, -14, 0.5, 0),
+			Size = UDim2.fromOffset(46, 22),
+			Text = string.upper(record.Code),
+			TextColor3 = colors.TextDim,
+			TextSize = 10,
+			TextTruncate = Enum.TextTruncate.None,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			ZIndex = 2,
+			Parent = row,
+		})
+		Util.Corner(codeChip, 7)
+		Theme.Bind(codeChip, { BackgroundColor3 = "Input", TextColor3 = "TextDim" })
+		local badges = (record.Bundled and "★" or "") .. ((record.MT and httpOk) and " ◉" or "")
+		Util.Text({
+			Name = "Badges",
+			AnchorPoint = Vector2.new(1, 0.5),
+			Font = Enum.Font.GothamBold,
+			Position = UDim2.new(1, -68, 0.5, 0),
+			Size = UDim2.fromOffset(46, 18),
+			Text = badges,
+			TextColor3 = record.Bundled and colors.Warning or colors.Accent2,
+			TextSize = 12,
+			TextTruncate = Enum.TextTruncate.None,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			ZIndex = 2,
+			Parent = row,
+		})
+		local check = Util.Text({
+			Name = "Check",
+			AnchorPoint = Vector2.new(1, 0.5),
+			Font = Enum.Font.GothamBold,
+			Position = UDim2.new(1, -120, 0.5, 0),
+			Size = UDim2.fromOffset(18, 18),
+			Text = "✓",
+			TextColor3 = colors.Accent,
+			TextSize = 15,
+			TextTransparency = 1,
+			TextTruncate = Enum.TextTruncate.None,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			ZIndex = 2,
+			Parent = row,
+		})
+		Theme.Bind(check, { TextColor3 = "Accent" })
+
+		local entry = { Row = row, Back = back, Check = check, Record = record }
+		row.MouseEnter:Connect(function()
+			if Lang.Code ~= record.Code then
+				Util.Tween(back, { BackgroundTransparency = 0.94, BackgroundColor3 = white }, 0.12)
+			end
+		end)
+		row.MouseLeave:Connect(function()
+			paintRow(entry)
+		end)
+		row.MouseButton1Click:Connect(function()
+			choose(record.Code)
+		end)
+		paintRow(entry)
+		return entry
+	end
+
+	for _, record in ipairs(Lang.Languages) do
+		rowsByCode[record.Code] = addRow(record, false)
+	end
+	local detected = Lang.Find(Lang.Detect())
+	if detected then
+		systemRow = addRow(detected, true)
+	end
+
+	local function applyFilter(query)
+		local ranking = {}
+		local results = Lang.Search(query)
+		for position, item in ipairs(results) do
+			ranking[item.Record.Code] = position
+		end
+		for code, entry in pairs(rowsByCode) do
+			local position = ranking[code]
+			entry.Row.Visible = position ~= nil
+			if position then
+				entry.Row.LayoutOrder = position
+			end
+		end
+		if systemRow then
+			systemRow.Row.Visible = Util.Trim(query) == ""
+		end
+		emptyLabel.Visible = #results == 0
+		list.CanvasPosition = Vector2.new(0, 0)
+		clear.Visible = query ~= ""
+		Util.Tween(clear, { TextTransparency = query ~= "" and 0 or 1 }, 0.14)
+	end
+	searchBox:GetPropertyChangedSignal("Text"):Connect(function()
+		applyFilter(searchBox.Text)
+	end)
+	clear.MouseButton1Click:Connect(function()
+		searchBox.Text = ""
+		searchBox:CaptureFocus()
+	end)
+
+	if dismissable then
+		local closeButton = Util.Hit(card, {
+			Name = "Close",
+			AnchorPoint = Vector2.new(1, 0),
+			BackgroundColor3 = white,
+			BackgroundTransparency = 1,
+			Font = Enum.Font.GothamBold,
+			Position = UDim2.new(1, -16, 0, 22),
+			Size = UDim2.fromOffset(32, 32),
+			Text = "✕",
+			TextColor3 = colors.TextMuted,
+			TextSize = 13,
+			ZIndex = 5,
+		})
+		Util.Corner(closeButton, 10)
+		closeButton.MouseEnter:Connect(function()
+			Util.Tween(closeButton, { BackgroundTransparency = 0.9, TextColor3 = Theme.Colors.Text }, 0.14)
+		end)
+		closeButton.MouseLeave:Connect(function()
+			Util.Tween(closeButton, { BackgroundTransparency = 1, TextColor3 = Theme.Colors.TextMuted }, 0.2)
+		end)
+		closeButton.MouseButton1Click:Connect(close)
+		dim.MouseButton1Click:Connect(close)
+		keyConnection = Input.Began:Connect(function(input)
+			if input.KeyCode == Enum.KeyCode.Escape then
+				close()
+			end
+		end)
+	end
+
+	-- появление
+	Util.Tween(dim, { BackgroundTransparency = 0.45 }, 0.3, Enum.EasingStyle.Quad)
+	Util.Tween(card, { GroupTransparency = 0, Position = UDim2.fromScale(0.5, 0.5) }, 0.45, Enum.EasingStyle.Quint)
+	Util.Tween(cardScale, { Scale = 1 }, 0.55, Enum.EasingStyle.Back)
+	task.delay(0.35, function()
+		if not picker.Closed and searchBox.Parent and not Env.IsMobile then
+			searchBox:CaptureFocus()
+		end
+	end)
+	picker.SearchBox = searchBox
+	picker.Search = applyFilter
+	picker.Choose = choose
+	return picker
+end
+
+--------------------------------------------------------------------------------
+--  МЕТОДЫ ОКНА: язык и закрытие
+--------------------------------------------------------------------------------
+
+function Window:OpenLanguagePicker(cfg)
+	return Overlay.LanguagePicker(cfg)
+end
+
+--- Кнопка «Закрыть»: спрашивает Yes / No; «Да» — выключает все функции и выгружает меню.
+function Window:RequestExit(skipConfirm)
+	if skipConfirm or self.ConfirmExit == false then
+		Doca:Shutdown()
+		return
+	end
+	local names = {}
+	for _, control in ipairs(Doca.GetEnabled()) do
+		table.insert(names, control.Name ~= "" and control.Name or control.Type)
+	end
+	return Overlay.Confirm({
+		Title = Lang.Fmt("Close %s?", self.Name),
+		Content = Lang.T("All enabled functions will be turned off and the menu will be unloaded."),
+		Items = names,
+		Yes = "Yes",
+		No = "No",
+		Glyph = "!",
+		OnYes = function()
+			Doca:Shutdown()
+		end,
+	})
+end
 
 
 --------------------------------------------------------------------------------
@@ -6634,10 +9420,10 @@ Nox.Section = Section
 --------------------------------------------------------------------------------
 
 local Config = {
-	Folder = "NOX",
+	Folder = "Doca",
 	Memory = {}, -- запасное хранилище, когда нет файловой системы
 }
-Nox.Config = Config
+Doca.Config = Config
 
 local function cleanName(name)
 	return (tostring(name or ""):gsub("[^%w%-%_ ]", ""):gsub("^%s+", ""):gsub("%s+$", ""))
@@ -6664,7 +9450,7 @@ end
 
 function Config.Serialize()
 	local data = {}
-	for flag, option in pairs(Nox.Options) do
+	for flag, option in pairs(Doca.Options) do
 		if not option.NoSave and option._Export then
 			local ok, value = pcall(option._Export, option)
 			if ok and value ~= nil then
@@ -6678,13 +9464,13 @@ end
 function Config.Apply(data)
 	local applied = 0
 	for flag, value in pairs(data) do
-		local option = Nox.Options[flag]
+		local option = Doca.Options[flag]
 		if option and option._Import and not option.NoSave then
 			local ok, err = pcall(option._Import, option, value)
 			if ok then
 				applied = applied + 1
 			else
-				warn("[NOX] не удалось применить '" .. tostring(flag) .. "': " .. tostring(err))
+				warn("[Doca] could not apply '" .. tostring(flag) .. "': " .. tostring(err))
 			end
 		end
 	end
@@ -6708,11 +9494,11 @@ end
 function Config.Save(name)
 	name = cleanName(name)
 	if name == "" then
-		return false, "Введите имя конфига"
+		return false, "Enter a config name"
 	end
 	local ok, encoded = pcall(Config.Encode)
 	if not ok then
-		return false, "Не удалось сериализовать настройки"
+		return false, "Failed to serialize settings"
 	end
 	if Env.HasFiles() then
 		Config.EnsureFolders()
@@ -6729,7 +9515,7 @@ end
 function Config.Load(name)
 	name = cleanName(name)
 	if name == "" then
-		return false, "Выберите конфиг"
+		return false, "Choose a config"
 	end
 	local raw
 	if Env.HasFiles() then
@@ -6739,22 +9525,22 @@ function Config.Load(name)
 			exists = isfile(path)
 		end)
 		if not exists then
-			return false, "Файл не найден"
+			return false, "File not found"
 		end
 		local ok, content = pcall(readfile, path)
 		if not ok then
-			return false, "Не удалось прочитать файл"
+			return false, "Failed to read the file"
 		end
 		raw = content
 	else
 		raw = Config.Memory[name]
 	end
 	if not raw then
-		return false, "Конфиг не найден"
+		return false, "Config not found"
 	end
 	local data = Config.Decode(raw)
 	if not data then
-		return false, "Файл повреждён"
+		return false, "File is corrupted"
 	end
 	return true, Config.Apply(data)
 end
@@ -6762,7 +9548,7 @@ end
 function Config.Delete(name)
 	name = cleanName(name)
 	if name == "" then
-		return false, "Выберите конфиг"
+		return false, "Choose a config"
 	end
 	if Env.HasFiles() and delfile then
 		local ok, err = pcall(delfile, Config.Path(name))
@@ -6805,7 +9591,7 @@ end
 function Config.Import(text)
 	local data = Config.Decode(text or "")
 	if not data then
-		return false, "Неверный формат данных"
+		return false, "Invalid data format"
 	end
 	return true, Config.Apply(data)
 end
@@ -6846,13 +9632,19 @@ function Config.RunAutoload()
 	if name then
 		return Config.Load(name)
 	end
-	return false, "Автозагрузка не настроена"
+	return false, "Autoload is not configured"
 end
 
 function Window:LoadAutoConfig()
 	local ok, result = Config.RunAutoload()
 	if ok then
-		self:Notify({ Title = "Конфиг загружен", Content = "Автозагрузка: применено настроек — " .. tostring(result), Type = "success", Duration = 3 })
+		self:Notify({
+			Title = Lang.T("Config loaded"),
+			Content = Lang.Fmt("Autoload: applied settings — %d", result),
+			Type = "success",
+			Duration = 3,
+			Translate = false,
+		})
 	end
 	return ok
 end
@@ -6865,11 +9657,11 @@ local function settingsPath()
 	return Config.Folder .. "/settings.json"
 end
 
-function Nox._LoadSettings()
-	if Nox._settingsLoaded then
+function Doca._LoadSettings()
+	if Doca._settingsLoaded then
 		return
 	end
-	Nox._settingsLoaded = true
+	Doca._settingsLoaded = true
 	if not Env.HasFiles() then
 		return
 	end
@@ -6883,7 +9675,7 @@ function Nox._LoadSettings()
 	if not data then
 		return
 	end
-	Nox.Settings = data
+	Doca.Settings = data
 	if data.Theme and Theme.Presets[data.Theme] then
 		Theme.Set(data.Theme, true)
 	end
@@ -6894,13 +9686,16 @@ function Nox._LoadSettings()
 		Theme.Set({ Accent2 = Color3.fromRGB(data.Accent2[1], data.Accent2[2], data.Accent2[3]) }, true)
 	end
 	if type(data.UserScale) == "number" then
-		Nox.UserScale = Util.Clamp(data.UserScale, 0.6, 1.6)
+		Doca.UserScale = Util.Clamp(data.UserScale, 0.6, 1.6)
 	end
 	if type(data.AnimSpeed) == "number" then
-		Nox.Animation.Speed = Util.Clamp(data.AnimSpeed, 0, 2)
+		Doca.Animation.Speed = Util.Clamp(data.AnimSpeed, 0, 2)
 	end
 	if type(data.NotifyPosition) == "string" then
-		Nox.NotifyPosition = data.NotifyPosition
+		Doca.NotifyPosition = data.NotifyPosition
+	end
+	if type(data.OnlineTranslation) == "boolean" then
+		Lang.Online = data.OnlineTranslation
 	end
 end
 
@@ -6913,21 +9708,23 @@ local function rgbTable(color)
 end
 
 --- Сохранение с задержкой (склеивает частые вызовы).
-function Nox._SaveSettings()
-	if Nox._saveQueued or Nox.Unloaded then
+function Doca._SaveSettings()
+	if Doca._saveQueued or Doca.Unloaded then
 		return
 	end
-	Nox._saveQueued = true
+	Doca._saveQueued = true
 	task.delay(0.6, function()
-		Nox._saveQueued = false
-		local settings = Nox.Settings
+		Doca._saveQueued = false
+		local settings = Doca.Settings
 		settings.Theme = Theme.BasePreset
 		settings.Accent = rgbTable(Theme.Colors.Accent)
 		settings.Accent2 = rgbTable(Theme.Colors.Accent2)
-		settings.UserScale = Nox.UserScale
-		settings.AnimSpeed = Nox.Animation.Speed
-		settings.NotifyPosition = Nox.NotifyPosition
-		local window = Nox.Windows[1]
+		settings.UserScale = Doca.UserScale
+		settings.AnimSpeed = Doca.Animation.Speed
+		settings.NotifyPosition = Doca.NotifyPosition
+		settings.Language = Lang.Code
+		settings.OnlineTranslation = Lang.Online
+		local window = Doca.Windows[1]
 		if window then
 			settings.ToggleKey = window.ToggleKey
 			if window.Launcher then
@@ -6954,18 +9751,28 @@ end
 function Window:CreateConfigSection(tab, cfg)
 	cfg = cfg or {}
 	local window = self
-	local section = tab:Section({ Name = cfg.Name or "Конфигурации", Side = cfg.Side })
+	local section = tab:Section({ Name = "Configurations", Side = cfg.Side })
+
+	local function notify(titleKey, content, kind, contentIsKey)
+		window:Notify({
+			Title = Lang.T(titleKey),
+			Content = contentIsKey and Lang.T(content) or content,
+			Type = kind or "info",
+			Duration = 3.2,
+			Translate = false,
+		})
+	end
 
 	local nameInput = section:Input({
-		Name = "Имя конфига",
+		Name = "Config name",
 		Placeholder = "my-config",
 		Save = false,
 		MaxLength = 32,
 	})
 	local list = section:Dropdown({
-		Name = "Сохранённые",
+		Name = "Saved",
 		Options = Config.List(),
-		Placeholder = "Пока пусто",
+		Placeholder = "Nothing yet",
 		Save = false,
 	})
 
@@ -6985,32 +9792,32 @@ function Window:CreateConfigSection(tab, cfg)
 
 	section:ButtonRow({
 		{
-			Name = "Сохранить",
+			Name = "Save",
 			Style = "Primary",
 			Callback = function()
 				local ok, result = Config.Save(currentName())
 				if ok then
 					refresh(result)
-					window:Notify({ Title = "Конфиг сохранён", Content = '«' .. result .. '»', Type = "success", Duration = 3 })
+					notify("Config saved", "«" .. result .. "»", "success")
 				else
-					window:Notify({ Title = "Ошибка", Content = tostring(result), Type = "error", Duration = 3.5 })
+					notify("Error", tostring(result), "error", true)
 				end
 			end,
 		},
 		{
-			Name = "Загрузить",
+			Name = "Load",
 			Style = "Secondary",
 			Callback = function()
 				local ok, result = Config.Load(currentName())
 				if ok then
-					window:Notify({ Title = "Конфиг загружен", Content = "Применено настроек: " .. tostring(result), Type = "success", Duration = 3 })
+					notify("Config loaded", Lang.Fmt("Applied settings: %d", result), "success")
 				else
-					window:Notify({ Title = "Ошибка", Content = tostring(result), Type = "error", Duration = 3.5 })
+					notify("Error", tostring(result), "error", true)
 				end
 			end,
 		},
 		{
-			Name = "Удалить",
+			Name = "Delete",
 			Style = "Danger",
 			Confirm = true,
 			Callback = function()
@@ -7018,9 +9825,9 @@ function Window:CreateConfigSection(tab, cfg)
 				local ok, result = Config.Delete(name)
 				if ok then
 					refresh()
-					window:Notify({ Title = "Конфиг удалён", Content = '«' .. tostring(name) .. '»', Type = "warning", Duration = 3 })
+					notify("Config deleted", "«" .. tostring(name) .. "»", "warning")
 				else
-					window:Notify({ Title = "Ошибка", Content = tostring(result), Type = "error", Duration = 3.5 })
+					notify("Error", tostring(result), "error", true)
 				end
 			end,
 		},
@@ -7028,46 +9835,45 @@ function Window:CreateConfigSection(tab, cfg)
 
 	section:ButtonRow({
 		{
-			Name = "Экспорт в буфер",
+			Name = "Export to clipboard",
 			Style = "Secondary",
 			Callback = function()
 				local encoded = Config.Export()
 				if encoded and Env.SetClipboard(encoded) then
-					window:Notify({ Title = "Экспорт", Content = "Настройки скопированы в буфер обмена", Type = "success", Duration = 3 })
+					notify("Export", "Settings copied to the clipboard", "success", true)
 				else
-					window:Notify({ Title = "Экспорт недоступен", Content = "Буфер обмена не поддерживается вашим окружением", Type = "warning", Duration = 3.5 })
+					notify("Export unavailable", "The clipboard is not supported in your environment", "warning", true)
 				end
 			end,
 		},
 		{
-			Name = "Импорт из буфера",
+			Name = "Import from clipboard",
 			Style = "Secondary",
 			Callback = function()
 				local text = Env.GetClipboard()
 				if not text then
-					window:Notify({ Title = "Импорт недоступен", Content = "Не удалось прочитать буфер обмена", Type = "warning", Duration = 3.5 })
+					notify("Import unavailable", "Failed to read the clipboard", "warning", true)
 					return
 				end
 				local ok, result = Config.Import(text)
-				window:Notify({
-					Title = ok and "Импорт завершён" or "Ошибка импорта",
-					Content = ok and ("Применено настроек: " .. tostring(result)) or tostring(result),
-					Type = ok and "success" or "error",
-					Duration = 3.5,
-				})
+				if ok then
+					notify("Import finished", Lang.Fmt("Applied settings: %d", result), "success")
+				else
+					notify("Import error", tostring(result), "error", true)
+				end
 			end,
 		},
 	})
 
 	section:Toggle({
-		Name = "Автозагрузка",
-		Description = "Загружать выбранный конфиг при запуске",
+		Name = "Autoload",
+		Description = "Load the selected config on startup",
 		Save = false,
 		Default = Config.GetAutoload() ~= nil,
 		Callback = function(state)
 			local name = list:Get()
 			if state and not name then
-				window:Notify({ Title = "Автозагрузка", Content = "Сначала выберите конфиг из списка", Type = "warning", Duration = 3 })
+				notify("Autoload", "Select a config from the list first", "warning", true)
 				return
 			end
 			Config.SetAutoload(state and name or nil)
@@ -7077,8 +9883,8 @@ function Window:CreateConfigSection(tab, cfg)
 	if not Env.HasFiles() then
 		section:Alert({
 			Type = "warning",
-			Title = "Нет доступа к файлам",
-			Content = "Конфиги хранятся только до выхода из игры. Используйте экспорт в буфер обмена.",
+			Title = "No file access",
+			Content = "Configs are stored only until you leave the game. Use clipboard export.",
 		})
 	end
 	return section, { Name = nameInput, List = list, Refresh = refresh }
@@ -7087,42 +9893,42 @@ end
 function Window:AddSettingsTab(cfg)
 	cfg = cfg or {}
 	local window = self
-	local tab = self:AddTab({ Name = cfg.Name or "Настройки", Icon = cfg.Icon or "Gear", Columns = 2 })
+	local tab = self:AddTab({ Name = "Settings", Icon = cfg.Icon or "Gear", Columns = 2 })
 
 	----- Оформление
-	local look = tab:Section({ Name = "Оформление", Side = 1 })
+	local look = tab:Section({ Name = "Appearance", Side = 1 })
 	local syncing = false
-	local themeDropdown = look:Dropdown({
-		Name = "Тема",
+	look:Dropdown({
+		Name = "Theme",
 		Options = Theme.Order,
 		Default = Theme.BasePreset,
 		Save = false,
 		Width = 118,
 		Callback = function(name)
 			Theme.Set(name)
-			Nox._SaveSettings()
+			Doca._SaveSettings()
 		end,
 	})
 	local accentPicker = look:ColorPicker({
-		Name = "Акцентный цвет",
+		Name = "Accent color",
 		Default = Theme.Colors.Accent,
 		Save = false,
 		Callback = function(color)
 			syncing = true
 			Theme.SetAccent(color)
 			syncing = false
-			Nox._SaveSettings()
+			Doca._SaveSettings()
 		end,
 	})
 	local accent2Picker = look:ColorPicker({
-		Name = "Второй цвет градиента",
+		Name = "Second gradient color",
 		Default = Theme.Colors.Accent2,
 		Save = false,
 		Callback = function(color)
 			syncing = true
 			Theme.SetAccent(nil, color)
 			syncing = false
-			Nox._SaveSettings()
+			Doca._SaveSettings()
 		end,
 	})
 	self.Maid:Give(Theme.Changed:Connect(function()
@@ -7132,34 +9938,34 @@ function Window:AddSettingsTab(cfg)
 		end
 	end))
 	look:Slider({
-		Name = "Масштаб интерфейса",
+		Name = "Interface scale",
 		Min = 60,
 		Max = 140,
 		Step = 5,
-		Default = math.floor(Nox.UserScale * 100 + 0.5),
+		Default = math.floor(Doca.UserScale * 100 + 0.5),
 		Suffix = "%",
 		Save = false,
 		Callback = function(value)
-			Nox.SetUserScale(value / 100)
-			Nox._SaveSettings()
+			Doca.SetUserScale(value / 100)
+			Doca._SaveSettings()
 		end,
 	})
 	look:Slider({
-		Name = "Скорость анимаций",
-		Description = "0% — полностью без анимаций",
+		Name = "Animation speed",
+		Description = "0% — no animations at all",
 		Min = 0,
 		Max = 200,
 		Step = 10,
-		Default = math.floor(Nox.Animation.Speed * 100 + 0.5),
+		Default = math.floor(Doca.Animation.Speed * 100 + 0.5),
 		Suffix = "%",
 		Save = false,
 		Callback = function(value)
-			Nox.Animation.Speed = value / 100
-			Nox._SaveSettings()
+			Doca.Animation.Speed = value / 100
+			Doca._SaveSettings()
 		end,
 	})
 	look:Toggle({
-		Name = "Размытие фона",
+		Name = "Background blur",
 		Default = self.UseBlur,
 		Save = false,
 		Callback = function(state)
@@ -7167,7 +9973,7 @@ function Window:AddSettingsTab(cfg)
 		end,
 	})
 	look:Toggle({
-		Name = "Затемнение за окном",
+		Name = "Dim behind the window",
 		Default = self.UseBackdrop,
 		Save = false,
 		Callback = function(state)
@@ -7175,11 +9981,48 @@ function Window:AddSettingsTab(cfg)
 		end,
 	})
 
+	----- Язык
+	local language = tab:Section({ Name = "Language", Side = 1 })
+	local current = language:Label({ Name = "", Translate = false })
+	local function describeCurrent()
+		current:SetText(Lang.T("Current language") .. ": " .. Lang.Describe(), true)
+	end
+	describeCurrent()
+	self.Maid:Give(Lang.Changed:Connect(describeCurrent))
+	language:Button({
+		Name = "Choose language…",
+		Icon = "Globe",
+		Callback = function()
+			window:OpenLanguagePicker()
+		end,
+	})
+	language:Toggle({
+		Name = "Online translation",
+		Description = "Machine-translates your own labels (needs HTTP access)",
+		Default = Lang.Online,
+		Disabled = not Env.CanHttp(),
+		Save = false,
+		Callback = function(state)
+			Lang.Online = state
+			Doca.Settings.OnlineTranslation = state
+			Lang.Refresh()
+			Doca._SaveSettings()
+		end,
+	})
+	language:Button({
+		Name = "Clear translation cache",
+		Style = "Secondary",
+		Callback = function()
+			Lang.ClearCache()
+			window:Notify({ Title = "Translation cache cleared", Type = "success", Duration = 2.5 })
+		end,
+	})
+
 	----- Интерфейс
-	local interface = tab:Section({ Name = "Интерфейс", Side = 1 })
+	local interface = tab:Section({ Name = "Interface", Side = 2 })
 	interface:Keybind({
-		Name = "Клавиша меню",
-		Description = "Открывает и закрывает окно",
+		Name = "Menu key",
+		Description = "Opens and closes the window",
 		Default = self.ToggleKey,
 		Save = false,
 		ShowInList = false,
@@ -7191,19 +10034,19 @@ function Window:AddSettingsTab(cfg)
 		end,
 	})
 	interface:Toggle({
-		Name = "Кнопка NOX на экране",
-		Description = "Плавающий аватар для открытия окна",
+		Name = "Show the avatar button",
+		Description = "Floating avatar that opens the window",
 		Default = self.Launcher and self.Launcher.Visible or false,
 		Save = false,
 		Callback = function(state)
 			if window.Launcher then
 				window.Launcher:SetVisible(state)
-				Nox._SaveSettings()
+				Doca._SaveSettings()
 			end
 		end,
 	})
 	interface:Toggle({
-		Name = "Перетаскивать кнопку",
+		Name = "Drag the button",
 		Default = self.Launcher and self.Launcher.Draggable or true,
 		Save = false,
 		Callback = function(state)
@@ -7213,59 +10056,74 @@ function Window:AddSettingsTab(cfg)
 		end,
 	})
 	interface:Dropdown({
-		Name = "Уведомления",
+		Name = "Notifications",
 		Options = { "BottomRight", "BottomLeft", "TopRight", "TopLeft" },
-		Default = Nox.NotifyPosition,
+		Default = Doca.NotifyPosition,
 		Save = false,
 		Width = 124,
 		Callback = function(position)
-			Nox.SetNotifyPosition(position)
-			Nox._SaveSettings()
-			window:Notify({ Title = "Уведомления", Content = "Новая позиция: " .. position, Duration = 2.5 })
+			Doca.SetNotifyPosition(position)
+			Doca._SaveSettings()
+			window:Notify({
+				Title = Lang.T("Notifications"),
+				Content = Lang.Fmt("New position: %s", position),
+				Duration = 2.5,
+				Translate = false,
+			})
 		end,
 	})
 	interface:Toggle({
-		Name = "Ватермарк",
-		Description = "FPS, пинг и время в углу экрана",
+		Name = "Watermark",
+		Description = "FPS, ping and time in the screen corner",
 		Save = false,
 		Callback = function(state)
-			local mark = Nox:Watermark({ Text = window.Name })
+			local mark = Doca:Watermark({ Text = window.Name })
 			mark:SetVisible(state)
 		end,
 	})
 	interface:Toggle({
-		Name = "Список биндов",
+		Name = "Keybind list",
 		Save = false,
 		Callback = function(state)
-			Nox:KeybindList({ Visible = state }):SetVisible(state)
+			Doca:KeybindList({ Visible = state }):SetVisible(state)
 		end,
 	})
 	interface:Button({
-		Name = "Показать тестовое уведомление",
+		Name = "Show a test notification",
 		Style = "Secondary",
 		Icon = "Bell",
 		Callback = function()
-			window:Notify({ Title = "NOX UI", Content = "Уведомления стекаются в стопку и уезжают плавно.", Type = "success" })
+			window:Notify({
+				Title = window.Name,
+				Content = "Notifications stack up and slide away smoothly.",
+				Type = "success",
+			})
 		end,
 	})
 
-	----- Конфиги и опасная зона
+	----- Конфиги, о библиотеке, закрытие
 	if cfg.Config ~= false then
 		self:CreateConfigSection(tab, { Side = 2 })
 	end
-	local about = tab:Section({ Name = "О библиотеке", Side = 2 })
+	local about = tab:Section({ Name = "About", Side = 2 })
 	about:Paragraph({
-		Title = "NOX UI v" .. Nox.Version,
-		Content = "Окно открывается и закрывается из плавающей кнопки-аватара NOX. Кнопку можно перетащить — она прилипнет к краю экрана. ПКМ по слайдеру сбрасывает значение, ПКМ по бинду меняет режим.",
+		Title = window.Name .. " · v" .. Doca.Version,
+		Translate = false,
+		Content = Lang.T(
+			"The window opens and closes from the floating avatar button. Drag the button — it snaps to the screen edge. Right-click a slider to reset it, right-click a keybind to change its mode."
+		),
 	})
-	about:Button({
-		Name = "Выгрузить NOX UI",
+	local closeButton = about:Button({
+		Name = Lang.Fmt("Close %s", window.Name),
 		Style = "Danger",
-		Confirm = true,
+		Translate = false,
 		Callback = function()
-			Nox:Unload()
+			window:RequestExit()
 		end,
 	})
+	self.Maid:Give(Lang.Changed:Connect(function()
+		closeButton:SetText(Lang.Fmt("Close %s", window.Name))
+	end))
 	return tab
 end
 
@@ -7273,26 +10131,26 @@ end
 --  ВЫГРУЗКА И ПУБЛИЧНОЕ API
 --------------------------------------------------------------------------------
 
-function Nox:SetTheme(name)
+function Doca:SetTheme(name)
 	return Theme.Set(name)
 end
 
-function Nox:Unload()
-	if Nox.Unloaded then
+function Doca:Unload()
+	if Doca.Unloaded then
 		return
 	end
-	Nox.Unloaded = true
+	Doca.Unloaded = true
 	pcall(function()
-		Nox.OnUnload:Fire()
+		Doca.OnUnload:Fire()
 	end)
-	for _, window in ipairs({ table.unpack(Nox.Windows) }) do
+	for _, window in ipairs({ table.unpack(Doca.Windows) }) do
 		pcall(function()
 			window:Destroy()
 		end)
 	end
 	Overlay.CloseCurrent(true)
 	Overlay.HideTip()
-	for _, extra in ipairs({ Nox._watermark, Nox._keybindList }) do
+	for _, extra in ipairs({ Doca._watermark, Doca._keybindList }) do
 		if extra then
 			if extra.Stop then
 				extra.Stop()
@@ -7304,31 +10162,33 @@ function Nox:Unload()
 			end
 		end
 	end
+	Lang.Stop()
 	for _, entry in ipairs(Loops) do
 		entry.dead = true
 	end
-	table.clear(Nox.Keybinds)
-	Nox.Maid:Clean()
-	if Nox.Gui then
+	table.clear(Doca.Keybinds)
+	Doca.Maid:Clean()
+	if Doca.Gui then
 		pcall(function()
-			Nox.Gui:Destroy()
+			Doca.Gui:Destroy()
 		end)
-		Nox.Gui = nil
+		Doca.Gui = nil
 	end
 	pcall(function()
 		local env = getgenv and getgenv() or _G
-		if env.NOX_UI == Nox then
-			env.NOX_UI = nil
+		if env.DOCA_UI == Doca then
+			env.DOCA_UI = nil
 		end
 	end)
 end
 
-Nox.Util = Util
-Nox.Theme = Theme
-Nox.Overlay = Overlay
-Nox.Input = Input
-Nox.Components = Components
-Nox.Internal = {
+Doca.Util = Util
+Doca.Theme = Theme
+Doca.Overlay = Overlay
+Doca.Lang = Lang
+Doca.Input = Input
+Doca.Components = Components
+Doca.Internal = {
 	Util = Util,
 	Theme = Theme,
 	Overlay = Overlay,
@@ -7348,13 +10208,13 @@ do
 		env = getgenv and getgenv()
 	end)
 	env = env or _G
-	local previous = env.NOX_UI
-	if type(previous) == "table" and previous ~= Nox and previous.Unload then
+	local previous = env.DOCA_UI
+	if type(previous) == "table" and previous ~= Doca and previous.Unload then
 		pcall(function()
 			previous:Unload()
 		end)
 	end
-	env.NOX_UI = Nox
+	env.DOCA_UI = Doca
 end
 
-return Nox
+return Doca
